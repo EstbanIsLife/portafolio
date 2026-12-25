@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import { motion, useReducedMotion, type Variants } from "motion/react";
-import { FaGithub, FaLinkedin, FaDownload } from "react-icons/fa";
-import Magnetic from "./Magnetic";
+import { FaGithub, FaLinkedin, FaArrowDown, FaArrowRight } from "react-icons/fa";
+import { Segmento } from "./Segmentos";
+import Boton from "./Boton";
+import NombreFisico from "./NombreFisico";
 import RotatingRole from "./RotatingRole";
 
 const container: Variants = {
@@ -20,66 +22,83 @@ export default function Hero() {
   const reduce = useReducedMotion();
 
   return (
-    <header
-      id="inicio"
-      className="grid min-h-screen scroll-mt-20 grid-cols-1 items-center gap-10 bg-black px-6 pb-12 pt-28 md:grid-cols-2 md:px-16"
-    >
-      {/* Panel de texto */}
+    <Segmento id="inicio" fondo="bg-black" className="justify-between gap-6">
       <motion.div
         variants={container}
         initial="hidden"
         animate="show"
-        className="flex flex-col items-center text-center md:items-start md:text-left"
+        className="relative flex flex-1 flex-col items-start justify-center gap-6"
       >
-        <div className="relative">
-          {/* Brillo rojo pulsante detrás del nombre */}
-          {!reduce && (
-            <motion.div
-              aria-hidden
-              className="pointer-events-none absolute -inset-x-8 -top-8 -z-10 h-40 rounded-full bg-accent/20 blur-3xl"
-              animate={{ opacity: [0.25, 0.55, 0.25], scale: [1, 1.08, 1] }}
-              transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
-            />
-          )}
-          <motion.h1
-            variants={item}
-            className="text-4xl font-bold leading-tight sm:text-5xl"
-          >
-            Jaime Esteban Huertas Leguizamo
-          </motion.h1>
-        </div>
-
-        <motion.p
-          variants={item}
-          className="mt-3 h-6 text-sm font-medium uppercase tracking-[0.2em]"
-        >
-          <RotatingRole />
-        </motion.p>
-
+        {/* Brillo rojo pulsante detrás del nombre */}
         <motion.div
-          variants={item}
-          className="mt-7 flex flex-wrap justify-center gap-4 md:justify-start"
-        >
-          <Magnetic>
-            <a
-              href="#contacto"
-              className="inline-block rounded-lg bg-accent px-7 py-3 text-sm font-semibold uppercase tracking-wide text-white transition-all hover:bg-accent-strong hover:shadow-[var(--shadow-glow)]"
-            >
-              Contáctame
-            </a>
-          </Magnetic>
-          <Magnetic>
-            <a
-              href="/cv.pdf"
-              download
-              className="inline-flex items-center gap-2 rounded-lg border border-accent-dim px-7 py-3 text-sm font-semibold uppercase tracking-wide transition-colors hover:border-accent hover:text-accent"
-            >
-              <FaDownload aria-hidden /> Descargar CV
-            </a>
-          </Magnetic>
-        </motion.div>
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-1/4 h-1/2 rounded-full bg-accent/20 opacity-25 blur-3xl"
+          animate={
+            reduce ? undefined : { opacity: [0.25, 0.55, 0.25], scale: [1, 1.08, 1] }
+          }
+          transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
+        />
+        <div className="relative flex w-full flex-col gap-6">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
+            className="self-center md:absolute md:bottom-0 md:right-0"
+          >
+            <div className="flip-card size-[min(56vw,30svh)] md:size-[min(23vw,41svh)] cursor-pointer">
+              <div className="flip-card-inner shadow-[0_0_0_3px_var(--color-accent-dim),var(--shadow-glow)]">
+                <div className="flip-face">
+                  <Image
+                    src="/Foto_Perfil.jpg"
+                    alt="Foto de perfil de Jaime Esteban Huertas Leguizamo"
+                    fill
+                    sizes="(min-width: 768px) 23vw, 56vw"
+                    className="object-cover"
+                    priority
+                  />
+                </div>
+                <div className="flip-face flip-back">
+                  <Image
+                    src="/imagen.jpg"
+                    alt="Easter egg: gato programador"
+                    fill
+                    sizes="(min-width: 768px) 23vw, 56vw"
+                    className="object-cover"
+                  />
+                </div>
+              </div>
+            </div>
+          </motion.div>
+          <motion.div
+            variants={item}
+            className="pointer-events-none relative flex flex-col gap-[2svh]"
+          >
+            <p className="apoyo">
+              <RotatingRole />
+            </p>
+            <NombreFisico
+              lineas={["Jaime Esteban", "Huertas", "Leguizamo"]}
+              className="text-[min(12.6vw,22svh)]"
+            />
+          </motion.div>
+        </div>
+      </motion.div>
 
-        <motion.div variants={item} className="mt-7 flex gap-5 text-2xl text-muted">
+      <motion.div
+        variants={container}
+        initial="hidden"
+        animate="show"
+        className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5"
+      >
+        <motion.div variants={item} className="flex flex-wrap gap-3 sm:gap-4">
+          <Boton href="#contacto" icono={<FaArrowRight />}>
+            Contáctame
+          </Boton>
+          <Boton href="/cv.pdf" download variante="borde" icono={<FaArrowDown />}>
+            Descargar CV
+          </Boton>
+        </motion.div>
+        <motion.div variants={item} className="flex gap-5 text-2xl text-muted">
           <a
             href="https://github.com/estbanislife"
             target="_blank"
@@ -100,38 +119,6 @@ export default function Hero() {
           </a>
         </motion.div>
       </motion.div>
-
-      {/* Foto de perfil con efecto flip 3D */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
-        className="flex justify-center"
-      >
-        <div className="flip-card h-[300px] w-[300px] cursor-pointer">
-          <div className="flip-card-inner shadow-[0_0_0_3px_var(--color-accent-dim),var(--shadow-glow)]">
-            <div className="flip-face">
-              <Image
-                src="/Foto_Perfil.jpg"
-                alt="Foto de perfil de Jaime Esteban Huertas Leguizamo"
-                fill
-                sizes="300px"
-                className="object-cover"
-                priority
-              />
-            </div>
-            <div className="flip-face flip-back">
-              <Image
-                src="/imagen.jpg"
-                alt="Easter egg: gato programador"
-                fill
-                sizes="300px"
-                className="object-cover"
-              />
-            </div>
-          </div>
-        </div>
-      </motion.div>
-    </header>
+    </Segmento>
   );
 }

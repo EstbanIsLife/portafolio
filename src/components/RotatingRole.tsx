@@ -23,10 +23,6 @@ export default function RotatingRole() {
     return () => clearInterval(id);
   }, [reduce]);
 
-  if (reduce) {
-    return <span className="text-accent">{roles[0]}</span>;
-  }
-
   return (
     <span className="relative inline-flex overflow-hidden">
       <AnimatePresence mode="wait">
@@ -36,7 +32,7 @@ export default function RotatingRole() {
           animate={{ y: "0%", opacity: 1 }}
           exit={{ y: "-110%", opacity: 0 }}
           transition={{ type: "spring", stiffness: 300, damping: 30 }}
-          className="inline-block whitespace-nowrap text-accent"
+          className="inline-block whitespace-nowrap text-accent-text"
         >
           {roles[index]}
         </motion.span>

@@ -1,25 +1,24 @@
 import ScrollProgress from "@/components/ScrollProgress";
 import Navbar from "@/components/Navbar";
+import { Segmentos } from "@/components/Segmentos";
 import Hero from "@/components/Hero";
 import About from "@/components/About";
 import Skills from "@/components/Skills";
 import Projects from "@/components/Projects";
 import Contact from "@/components/Contact";
-import Footer from "@/components/Footer";
 
 export default function Home() {
   return (
     <>
       <ScrollProgress />
       <Navbar />
-      <Hero />
-      <main className="flex-1">
+      <Segmentos>
+        <Hero />
         <About />
         <Skills />
         <Projects />
         <Contact />
-      </main>
-      <Footer />
+      </Segmentos>
     </>
   );
 }

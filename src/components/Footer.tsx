@@ -2,12 +2,12 @@ import { FaGithub, FaLinkedin, FaEnvelope, FaHeart } from "react-icons/fa";
 
 export default function Footer() {
   return (
-    <footer className="border-t border-accent-dim bg-black px-6 py-8 text-center">
+    <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-accent-dim pt-6">
       <p className="text-sm tracking-wide text-muted">
         © 2026 Jaime Esteban Huertas. Hecho con{" "}
         <FaHeart className="inline text-accent" aria-hidden />
       </p>
-      <div className="mt-3 flex justify-center gap-5 text-xl text-muted">
+      <div className="flex gap-5 text-xl text-muted">
         <a
           href="https://github.com/estbanislife"
           target="_blank"
@@ -34,6 +34,12 @@ export default function Footer() {
           <FaEnvelope />
         </a>
       </div>
+      <a
+        href="/classic"
+        className="dato text-muted transition-colors hover:text-accent-text"
+      >
+        <span aria-hidden="true">🕹️</span> Versión clásica
+      </a>
     </footer>
   );
 }

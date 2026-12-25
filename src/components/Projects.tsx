@@ -1,4 +1,6 @@
 import Reveal from "./Reveal";
+import Lineas from "./Lineas";
+import { Segmento } from "./Segmentos";
 import TiltCard from "./TiltCard";
 import { FaBolt, FaLeaf, FaGlobe, FaArrowRight } from "react-icons/fa";
 import type { IconType } from "react-icons";
@@ -26,40 +28,41 @@ const projects: { Icon: IconType; title: string; desc: string; url: string }[] =
 
 export default function Projects() {
   return (
-    <section id="proyectos" className="scroll-mt-20 bg-surface-2 px-6 py-20">
-      <div className="mx-auto max-w-6xl text-center">
-        <Reveal>
-          <h2 className="inline-block border-b-2 border-accent pb-3 text-3xl font-bold sm:text-4xl">
-            Proyectos
-          </h2>
-        </Reveal>
-        <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.map(({ Icon, title, desc, url }, i) => (
-            <Reveal key={title} delay={i * 0.1}>
-              <TiltCard>
-                <div className="mb-3 text-3xl text-accent">
-                  <Icon aria-hidden />
-                </div>
-                <h3 className="mb-2 text-lg font-bold">{title}</h3>
-                <p className="text-sm leading-relaxed text-muted">{desc}</p>
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`Ver proyecto ${title} en GitHub`}
-                  className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-accent transition-colors hover:text-accent-strong"
-                >
-                  Ver proyecto
-                  <FaArrowRight
-                    className="transition-transform group-hover:translate-x-1"
-                    aria-hidden
-                  />
-                </a>
-              </TiltCard>
-            </Reveal>
-          ))}
-        </div>
+    <Segmento id="proyectos" fondo="bg-surface-2" className="justify-center">
+      <p className="apoyo mb-5 text-accent-text">
+        ({String(projects.length).padStart(2, "0")})
+      </p>
+      <Lineas
+        as="h2"
+        className="titular text-[min(12.6vw,20svh)]"
+        lineas={["Proyectos"]}
+      />
+      <div className="mt-[5svh] grid gap-6 md:min-h-[36svh] md:grid-cols-3">
+        {projects.map(({ Icon, title, desc, url }, i) => (
+          <Reveal key={title} delay={i * 0.1} className="h-full">
+            <TiltCard>
+              <div className="mb-3 text-3xl text-accent">
+                <Icon aria-hidden />
+              </div>
+              <h3 className="mb-2 text-2xl font-bold">{title}</h3>
+              <p className="text-base leading-relaxed text-muted">{desc}</p>
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Ver proyecto ${title} en GitHub`}
+                className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-accent-text transition-colors hover:text-accent-strong"
+              >
+                Ver proyecto
+                <FaArrowRight
+                  className="transition-transform group-hover:translate-x-1"
+                  aria-hidden
+                />
+              </a>
+            </TiltCard>
+          </Reveal>
+        ))}
       </div>
-    </section>
+    </Segmento>
   );
 }

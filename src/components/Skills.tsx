@@ -1,4 +1,6 @@
+import Lineas from "./Lineas";
 import Reveal from "./Reveal";
+import { Segmento } from "./Segmentos";
 import {
   FaHtml5,
   FaCss3Alt,
@@ -26,23 +28,22 @@ const skills: { name: string; Icon: IconType }[] = [
 
 export default function Skills() {
   return (
-    <section id="habilidades" className="scroll-mt-20 bg-background px-6 py-20">
-      <Reveal className="mx-auto max-w-4xl text-center">
-        <h2 className="inline-block border-b-2 border-accent pb-3 text-3xl font-bold sm:text-4xl">
-          Habilidades
-        </h2>
-        <div className="mt-8 flex flex-wrap justify-center gap-3">
+    <Segmento id="habilidades" className="justify-center">
+      <p className="apoyo mb-5 text-accent-text">(Con qué trabajo)</p>
+      <Lineas as="h2" className="titular text-[min(12.6vw,20svh)]" lineas={["Habilidades"]} />
+      <Reveal className="mt-[5svh]">
+        <ul className="flex flex-wrap gap-x-[4vw] gap-y-[2svh]">
           {skills.map(({ name, Icon }) => (
-            <span
+            <li
               key={name}
-              className="flex items-center gap-2 rounded-full border border-accent-dim px-5 py-2.5 text-sm font-medium transition-all hover:border-accent hover:text-accent hover:shadow-[var(--shadow-glow)]"
+              className="flex items-center gap-[0.35em] text-[clamp(1.35rem,min(4.2vw,7svh),4.5rem)] font-semibold leading-tight tracking-tight text-muted transition-colors hover:text-foreground"
             >
-              <Icon className="text-accent" aria-hidden />
+              <Icon className="text-[0.7em] text-accent" aria-hidden />
               {name}
-            </span>
+            </li>
           ))}
-        </div>
+        </ul>
       </Reveal>
-    </section>
+    </Segmento>
   );
 }

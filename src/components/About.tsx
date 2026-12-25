@@ -1,22 +1,31 @@
+import Lineas from "./Lineas";
 import Reveal from "./Reveal";
+import { Segmento } from "./Segmentos";
+import { EnlaceTransicion } from "./Transicion";
 
 export default function About() {
   return (
-    <section id="sobre-mi" className="scroll-mt-20 bg-surface-2 px-6 py-20">
-      <Reveal className="mx-auto max-w-3xl text-center">
-        <h2 className="inline-block border-b-2 border-accent pb-3 text-3xl font-bold sm:text-4xl">
-          Sobre Mí
-        </h2>
-        <p className="mt-6 text-lg leading-relaxed">
-          Hola, soy <strong className="text-foreground">Jaime Esteban</strong>. Me
-          apasiona <em className="text-accent not-italic">el desarrollo y la programación</em>.
-        </p>
-        <p className="mt-4 text-lg leading-relaxed text-muted">
+    <Segmento id="sobre-mi" fondo="bg-surface" className="justify-center">
+      <p className="apoyo mb-5 text-accent-text">(Sobre mí)</p>
+      <Lineas
+        as="h2"
+        className="titular text-[min(9.6vw,17svh)]"
+        lineas={["Me apasiona", "el desarrollo y", "la programación."]}
+      />
+      <Reveal className="mt-[5svh] flex flex-col gap-6 md:ml-[33%]">
+        <p className="apoyo max-w-[34em]">
           Soy un desarrollador comprometido con crear soluciones tecnológicas
           innovadoras y de calidad, siempre aprendiendo las herramientas que mueven
           la industria hoy.
         </p>
+        <EnlaceTransicion
+          href="/perfil"
+          rotulo="Perfil"
+          className="apoyo self-start border-b border-accent pb-1 transition-colors hover:text-accent-text"
+        >
+          Conocer más →
+        </EnlaceTransicion>
       </Reveal>
-    </section>
+    </Segmento>
   );
 }
