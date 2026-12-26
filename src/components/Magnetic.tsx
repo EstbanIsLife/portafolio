@@ -27,8 +27,8 @@ export default function Magnetic({
   const springX = useSpring(x, { stiffness: 200, damping: 15, mass: 0.3 });
   const springY = useSpring(y, { stiffness: 200, damping: 15, mass: 0.3 });
 
-  function handleMove(e: React.MouseEvent<HTMLDivElement>) {
-    if (reduce || !ref.current) return;
+  function handleMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType !== "mouse" || reduce || !ref.current) return;
     const rect = ref.current.getBoundingClientRect();
     x.set((e.clientX - (rect.left + rect.width / 2)) * strength);
     y.set((e.clientY - (rect.top + rect.height / 2)) * strength);
@@ -42,8 +42,8 @@ export default function Magnetic({
   return (
     <motion.div
       ref={ref}
-      onMouseMove={handleMove}
-      onMouseLeave={reset}
+      onPointerMove={handleMove}
+      onPointerLeave={reset}
       style={{ x: springX, y: springY }}
       whileTap={{ scale: 0.95 }}
       className={`inline-block ${className ?? ""}`}

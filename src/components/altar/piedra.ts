@@ -1,0 +1,73 @@
+import * as THREE from "three";
+
+const ruido = /* glsl */ `
+  float azar3(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+  }
+  float ruido3(vec3 x) {
+    vec3 i = floor(x), f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(azar3(i), azar3(i + vec3(1,0,0)), f.x), mix(azar3(i + vec3(0,1,0)), azar3(i + vec3(1,1,0)), f.x), f.y),
+      mix(mix(azar3(i + vec3(0,0,1)), azar3(i + vec3(1,0,1)), f.x), mix(azar3(i + vec3(0,1,1)), azar3(i + vec3(1,1,1)), f.x), f.y),
+      f.z);
+  }
+`;
+
+/** Piedra oscura: el grano sale de la posición, sin texturas. La huella tallada arde. */
+export function crearPiedra(uBrasa: { value: number }) {
+  const m = new THREE.MeshStandardMaterial({ color: 0x6f6663, roughness: 0.82 });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uBrasa = uBrasa;
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float _sombra;\nattribute float _marca;\nvarying vec3 vSitio;\nvarying float vSombra2;\nvarying float vMarca;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSitio = position;\nvSombra2 = _sombra;\nvMarca = _marca;");
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", `#include <common>\nuniform float uBrasa;\nvarying vec3 vSitio;\nvarying float vSombra2;\nvarying float vMarca;\n${ruido}`)
+      .replace(
+        "#include <color_fragment>",
+        `float grueso = ruido3(vSitio * 5.0);
+        float fino = ruido3(vSitio * 38.0);
+        float grano = ruido3(vSitio * 120.0);
+        float relieve = grueso * 0.3 + fino * 0.5 + grano * 0.35;
+        diffuseColor.rgb *= (0.5 + 0.75 * relieve) * mix(0.16, 1.0, vSombra2);
+        // El pie se pierde en la oscuridad
+        diffuseColor.rgb *= smoothstep(-1.36, -0.75, vSitio.y);`,
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        `vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+        vec3 r1 = cross(dy, normal), r2 = cross(normal, dx);
+        float det = dot(dx, r1);
+        vec3 pendiente = sign(det) * (dFdx(relieve) * r1 + dFdy(relieve) * r2) * 0.016;
+        normal = normalize(max(abs(det), 1e-9) * normal - pendiente);`,
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `float brasas = 0.6 + 0.8 * ruido3(vSitio * 16.0);
+        totalEmissiveRadiance += vec3(1.0, 0.07, 0.015) * vMarca * brasas * uBrasa * smoothstep(-1.2, -1.0, vSitio.y);`,
+      );
+  };
+  return m;
+}
+
+/** Cera: cerca de la llama la luz la atraviesa. */
+export function crearCera(uFuria: { value: number }) {
+  const m = new THREE.MeshStandardMaterial({ color: 0xb8a48c, roughness: 0.48 });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uFuria = uFuria;
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float _calor;\nvarying float vCalor;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCalor = _calor;");
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uFuria;\nvarying float vCalor;")
+      .replace("#include <color_fragment>", "diffuseColor.rgb *= 0.35 + 0.65 * vCalor;")
+      .replace(
+        "#include <emissivemap_fragment>",
+        "totalEmissiveRadiance += mix(vec3(0.5, 0.05, 0.01), vec3(1.0, 0.42, 0.14), vCalor) * vCalor * vCalor * (0.85 + uFuria * 0.6);",
+      );
+  };
+  return m;
+}

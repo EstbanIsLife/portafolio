@@ -4,6 +4,8 @@ import Magnetic from "./Magnetic";
 type BotonProps = {
   /** Sin href se comporta como botón de enviar formulario. */
   href?: string;
+  /** Con onClick es un botón normal. */
+  onClick?: () => void;
   icono: ReactNode;
   variante?: "lleno" | "borde";
   download?: boolean;
@@ -28,6 +30,7 @@ const variantes = {
 /** Botón píldora: el color sube desde abajo y el ícono entra rodando. */
 export default function Boton({
   href,
+  onClick,
   icono,
   variante = "lleno",
   download,
@@ -69,7 +72,7 @@ export default function Boton({
           {contenido}
         </a>
       ) : (
-        <button type="submit" className={clases}>
+        <button type={onClick ? "button" : "submit"} onClick={onClick} className={clases}>
           {contenido}
         </button>
       )}

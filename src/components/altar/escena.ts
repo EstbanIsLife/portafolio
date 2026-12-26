@@ -1,0 +1,248 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { iluminar, vestirGato } from "../gato/gato";
+import { crearPaseo } from "../gato/paseo";
+import { crearEscarabajo } from "./escarabajo";
+import { crearChispas, crearLlamas } from "./fuego";
+import { crearCera, crearPiedra } from "./piedra";
+import { BLANCO, crearZarpazo } from "./zarpazo";
+
+const CAMPO = 24;
+/** Lo que debe caber, en unidades del modelo. */
+const ALTO = 3.95;
+const ANCHO = 3.75;
+const CENTRO = new THREE.Vector3(0, 0.62, 0);
+const LARGO_BICHO = 0.3;
+/** Segundos que tarda el siguiente bug en subir a la losa. */
+const LLEGADA = 0.6;
+const ENTRA = new THREE.Vector3(-1.42, 0, 0.74);
+
+type Opciones = {
+  caja: HTMLElement;
+  quieto: boolean;
+  /** La zarpa acaba de tocar la losa. */
+  alGolpear: () => void;
+  alCargar: () => void;
+  alFallar: () => void;
+};
+
+/** El gato sobre su altar. Lanza un error si no hay WebGL. */
+export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opciones) {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  renderer.setPixelRatio(2);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const lienzo = renderer.domElement;
+  lienzo.className =
+    "pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-700";
+  lienzo.setAttribute("aria-hidden", "true");
+  caja.appendChild(lienzo);
+
+  const escena = new THREE.Scene();
+  const camara = new THREE.PerspectiveCamera(CAMPO, 1, 0.1, 50);
+  // La piedra plana se tiñe entera con las luces rojas: aquí apenas rozan.
+  iluminar(escena, 0.16);
+
+  const zarpazo = crearZarpazo();
+  const escarabajo = crearEscarabajo();
+  const chispas = crearChispas(BLANCO);
+  const soporte = new THREE.Group();
+  soporte.scale.setScalar(LARGO_BICHO);
+  soporte.add(escarabajo.bicho);
+  escena.add(soporte, chispas.puntos);
+  const uBrasa = { value: 0.3 };
+  const fogonazo = new THREE.PointLight(0xff3a10, 0, 4, 1.6);
+  fogonazo.position.copy(BLANCO).add(new THREE.Vector3(0, 0.35, 0.25));
+  const vela = new THREE.PointLight(0xff8a3c, 3, 5, 1.7);
+  vela.position.set(-1.25, 0.95, 0.35);
+  const vela2 = new THREE.PointLight(0xff8a3c, 2.4, 5, 1.7);
+  vela2.position.set(1.4, 0.8, 0.35);
+  escena.add(fogonazo, vela, vela2);
+
+  let vivo = true;
+  let cuadro = 0;
+  let pintar = () => {};
+
+  const encuadrar = () => {
+    const w = caja.clientWidth;
+    const h = caja.clientHeight;
+    if (!w || !h) return;
+    const tan = Math.tan(THREE.MathUtils.degToRad(CAMPO / 2));
+    const distancia = Math.max(ALTO, (ANCHO * h) / w) / 2 / tan + 0.6;
+    renderer.setSize(w, h);
+    camara.aspect = w / h;
+    camara.position.set(0, CENTRO.y + distancia * 0.17, distancia);
+    camara.lookAt(CENTRO);
+    camara.updateProjectionMatrix();
+    chispas.uEscala.value = (h * renderer.getPixelRatio()) / 2 / tan;
+    pintar();
+  };
+  const observador = new ResizeObserver(encuadrar);
+  observador.observe(caja);
+
+  const cursor = { x: 0, y: 0, cuando: -Infinity };
+  const alMover = (e: PointerEvent) => {
+    const r = caja.getBoundingClientRect();
+    const alcance = Math.max(320, window.innerWidth * 0.4);
+    const c = THREE.MathUtils.clamp;
+    cursor.x = c((e.clientX - r.left - r.width / 2) / alcance, -1, 1);
+    cursor.y = c((e.clientY - r.top - r.height * 0.25) / (alcance * 0.75), -1, 1);
+    cursor.cuando = performance.now();
+  };
+
+  /** Tiempo que lleva en escena el bug actual. */
+  let edadBicho = 0;
+  let muerto = -1;
+  let golpeando = false;
+  let pendiente = false;
+
+  const { damp, smoothstep, clamp } = THREE.MathUtils;
+  const sitio = new THREE.Vector3();
+  const colocarBicho = (dt: number, t: number) => {
+    if (muerto >= 0) {
+      muerto += dt;
+      escarabajo.aplastar(1);
+      soporte.visible = muerto < 0.16;
+      // El siguiente sale en cuanto la zarpa empieza a recogerse
+      if (muerto > 0.3) {
+        muerto = -1;
+        edadBicho = 0;
+        escarabajo.aplastar(0);
+      } else return;
+    }
+    edadBicho += dt;
+    const u = clamp(edadBicho / LLEGADA, 0, 1);
+    const v = 1 - (1 - u) ** 2;
+    sitio.lerpVectors(ENTRA, BLANCO, v);
+    sitio.z += Math.sin(v * Math.PI) * 0.12;
+    soporte.position.copy(sitio);
+    const curva = Math.cos(v * Math.PI) * 0.12 * Math.PI - 0.08;
+    soporte.rotation.y = Math.atan2(BLANCO.x - ENTRA.x, curva) - smoothstep(v, 0.8, 1) * 0.5;
+    soporte.scale.setScalar(LARGO_BICHO * smoothstep(edadBicho, 0, 0.1));
+    soporte.visible = true;
+    escarabajo.mover(v * 34, 1 - smoothstep(u, 0.75, 1), t);
+  };
+
+  const cargador = new GLTFLoader();
+  Promise.all([
+    cargador.loadAsync("/modelos/gato.glb"),
+    cargador.loadAsync("/modelos/altar.glb"),
+  ]).then(
+    ([{ scene: gato }, { scene: altar }]) => {
+      if (!vivo) return;
+      const piedra = altar.getObjectByName("Altar") as THREE.Mesh;
+      const velas = altar.getObjectByName("Velas") as THREE.Mesh;
+      piedra.geometry.computeVertexNormals();
+      velas.geometry.computeVertexNormals();
+      const puntas: THREE.Vector3[] = [];
+      altar.traverse((o) => {
+        if (o.name.startsWith("Llama")) puntas.push(o.position.clone());
+      });
+      const llamas = crearLlamas(puntas);
+      piedra.material = crearPiedra(uBrasa);
+      velas.material = crearCera(llamas.uFuria);
+
+      const cuerpo = vestirGato(gato, zarpazo.uniformes);
+      crearPaseo({ gato, ...cuerpo }).sentar();
+      const cuello = cuerpo.cabeza.position.clone();
+      escena.add(gato, altar, llamas.malla);
+
+      const mira = { x: 0, y: 0 };
+      let antes = performance.now();
+      let cuadros = 0;
+      let acumulado = 0;
+      let nivel = 0;
+      const medirDesde = antes + 1500;
+      const medirRitmo = (ms: number) => {
+        if (ms > 250 || nivel >= 3 || antes < medirDesde) return;
+        acumulado += ms;
+        if (++cuadros < 45) return;
+        const promedio = acumulado / cuadros;
+        cuadros = acumulado = 0;
+        if (promedio < 24) return;
+        nivel++;
+        renderer.setPixelRatio([2, 1.5, 1.25, 1][nivel]);
+        cuerpo.densidad([1, 0.85, 0.7, 0.55][nivel]);
+        encuadrar();
+      };
+
+      const avanzar = (dt: number, ahora: number) => {
+        const t = ahora / 1000;
+        if (pendiente && !golpeando && muerto < 0 && edadBicho > LLEGADA * 0.8) {
+          pendiente = false;
+          golpeando = true;
+          zarpazo.empezar();
+        }
+        if (zarpazo.avanzar(dt)) {
+          golpeando = false;
+          muerto = 0;
+          llamas.uFuria.value = 1;
+          uBrasa.value = 2.6;
+          fogonazo.intensity = 9;
+          chispas.uEdad.value = 0;
+          alGolpear();
+        }
+        colocarBicho(dt, t);
+        chispas.uEdad.value += dt;
+        llamas.uTiempo.value = t % 1000;
+        llamas.uFuria.value = damp(llamas.uFuria.value, 0, 3.2, dt);
+        uBrasa.value = damp(uBrasa.value, 0.3 + 0.08 * Math.sin(t * 2.2), 2.4, dt);
+        fogonazo.intensity = damp(fogonazo.intensity, 0, 7, dt);
+        const titila = Math.sin(t * 9) * 0.1 + Math.sin(t * 23) * 0.06;
+        vela.intensity = 3 * (1 + titila + llamas.uFuria.value * 0.8);
+        vela2.intensity = 2.4 * (1 - titila + llamas.uFuria.value * 0.8);
+
+        // Vigila al bug; si mueves el cursor te mira a ti, salvo cuando va a golpear.
+        const cazando = golpeando || muerto >= 0 || ahora - cursor.cuando > 900;
+        mira.x = cazando ? clamp(soporte.position.x * 0.9, -1, 1) : cursor.x;
+        mira.y = cazando ? 0.95 : cursor.y;
+        cuerpo.animar(ahora, dt, mira);
+        cuerpo.cabeza.position
+          .copy(cuello)
+          .add(sitio.set(0, -0.3 * zarpazo.inclina, zarpazo.inclina));
+      };
+
+      pintar = () => renderer.render(escena, camara);
+      if (quieto) edadBicho = LLEGADA;
+      avanzar(quieto ? 0.4 : 0, antes);
+      encuadrar();
+      lienzo.style.opacity = "1";
+      alCargar();
+
+      if (quieto) return;
+      window.addEventListener("pointermove", alMover, { passive: true });
+      const ciclo = () => {
+        cuadro = requestAnimationFrame(ciclo);
+        const ahora = performance.now();
+        medirRitmo(ahora - antes);
+        const dt = Math.min(0.05, (ahora - antes) / 1000);
+        antes = ahora;
+        avanzar(dt, ahora);
+        pintar();
+      };
+      ciclo();
+    },
+    () => vivo && alFallar(),
+  );
+
+  return {
+    /** Pide un zarpazo; si el gato está ocupado, queda uno en espera. */
+    golpear() {
+      pendiente = true;
+    },
+    destruir() {
+      vivo = false;
+      cancelAnimationFrame(cuadro);
+      observador.disconnect();
+      window.removeEventListener("pointermove", alMover);
+      escena.traverse((o) => {
+        if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
+          o.geometry.dispose();
+          (o.material as THREE.Material).dispose();
+        }
+      });
+      renderer.dispose();
+      renderer.forceContextLoss();
+      lienzo.remove();
+    },
+  };
+}

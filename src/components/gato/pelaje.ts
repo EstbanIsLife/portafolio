@@ -46,6 +46,14 @@ const vertexShader = /* glsl */ `
     attribute vec3 _luz_sentado;
     uniform float uSentado;
   #endif
+  #ifdef ZARPA
+    // Sentado, la delantera derecha y los hombros se mueven aparte
+    uniform vec3 uZarpa; // giro del hombro, giro de la muñeca, estirón
+    uniform float uInclina;
+    vec3 doblar(vec3 p, float a) {
+      return vec3(p.x, p.y * cos(a) + p.z * sin(a), p.z * cos(a) - p.y * sin(a));
+    }
+  #endif
   varying vec3 vRejilla;
   varying float vMechon;
   varying float vRaya;
@@ -84,6 +92,23 @@ const vertexShader = /* glsl */ `
       peine = mix(peine, aPeinadoSentado, uSentado);
       sombra = mix(sombra, _luz_sentado.x, uSentado);
       tupido = mix(tupido, _luz_sentado.y, uSentado);
+    #endif
+    #ifdef ZARPA
+      float suya = step(5.5, aHueso.z) * step(aHueso.z, 8.5) * (aPeso.z + aPeso.w);
+      // Cada tramo gira un poco más que el anterior: la pata se curva sin quebrarse.
+      float muneca = uZarpa.y * suya * smoothstep(0.26, 0.1, base.y);
+      float hombro = uZarpa.x * suya * smoothstep(0.58, 0.26, base.y);
+      vec3 eje = vec3(0.0, 0.16, 0.2);
+      base = doblar(base - eje, muneca) + eje;
+      eje = vec3(0.0, 0.52, 0.1);
+      base.y = eje.y + (base.y - eje.y) * mix(1.0, uZarpa.z, suya * step(base.y, eje.y));
+      base = doblar(base - eje, hombro) + eje;
+      norma = doblar(norma, muneca + hombro);
+      peine = doblar(peine, muneca + hombro);
+      // En el aire a la pata le da la luz que en el piso no recibe
+      sombra = mix(sombra, 0.9, suya * smoothstep(0.35, 0.8, uZarpa.x) * smoothstep(0.5, 0.2, _sentado.y));
+      float alza = smoothstep(0.1, 1.5, base.y);
+      base += vec3(0.0, -0.3, 1.0) * uInclina * alza;
     #endif
     float largo = tupido * 0.13;
     // El pelo nace casi recto y se va acostando hacia donde está peinado.
@@ -283,6 +308,7 @@ export function ponerPelo(
       ...(origen.attributes._avance && { COLA: "" }),
       ...(propios.uHuesos && { HUESOS: (propios.uHuesos.value as unknown[]).length }),
       ...(origen.attributes._normal_sentado && { SENTADO: "" }),
+      ...(propios.uZarpa && { ZARPA: "" }),
     },
     uniforms: {
       ...LUCES,

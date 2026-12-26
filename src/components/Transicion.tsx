@@ -89,6 +89,9 @@ export function TransicionProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Navega con el velo desde código. */
+export const useNavegar = () => useContext(TransicionContext);
+
 type EnlaceProps = {
   href: string;
   /** Texto gigante que aparece en el velo. */
