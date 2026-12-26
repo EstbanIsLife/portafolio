@@ -1,70 +1,62 @@
-import Reveal from "./Reveal";
 import Lineas from "./Lineas";
-import { Rincon, Segmento } from "./Segmentos";
-import TiltCard from "./TiltCard";
-import { FaBolt, FaLeaf, FaGlobe, FaArrowRight } from "react-icons/fa";
-import type { IconType } from "react-icons";
+import { Segmento } from "./Segmentos";
+import Vitrina, { type Proyecto } from "./Vitrina";
 
-const projects: { Icon: IconType; title: string; desc: string; url: string }[] = [
+const proyectos: Proyecto[] = [
   {
-    Icon: FaBolt,
-    title: "Iluminate",
-    desc: "Aplicación de reportes de fallas eléctricas e infraestructura, diseñada para agilizar la gestión de incidencias técnicas.",
-    url: "https://github.com/EstbanIsLife/alumbrado-cali",
+    nombre: "Cálculo con sentido",
+    desc: "Aprende cálculo con gráficas vivas y ejercicios paso a paso.",
+    hecho: "JavaScript · PWA",
+    imagen: "/proyectos/calculo.webp",
+    alt: "Laboratorio de la app con la gráfica de una parábola y su recta tangente",
+    enlace: { texto: "Abrir la app", url: "https://estbanislife.github.io/calculo-con-sentido/" },
   },
   {
-    Icon: FaLeaf,
-    title: "EcoFondo",
-    desc: "Plataforma de crowdfunding e inversión para proyectos de energías renovables con foro colaborativo de iniciativas.",
-    url: "https://github.com/EstbanIsLife/EnerFondo",
+    nombre: "Iluminate",
+    desc: "Reporta postes dañados en Cali con una foto que lee la IA.",
+    hecho: "React Native · Firebase · Gemini",
+    imagen: "/proyectos/iluminate.webp",
+    alt: "Tres pantallas de la app: inicio, nuevo reporte y panel de administración",
   },
   {
-    Icon: FaGlobe,
-    title: "Mi Web Personal",
-    desc: "Este mismo portafolio, reconstruido con Next.js, TypeScript, Tailwind CSS y Motion.",
-    url: "https://github.com/EstbanIsLife/MiWebPersonal",
+    nombre: "Metroidvania",
+    desc: "Juego 2D con jefes, bloqueos y esquives. En desarrollo.",
+    hecho: "Godot · GDScript",
+    imagen: "/proyectos/metroidvania.webp",
+    video: "/proyectos/metroidvania.mp4",
+    alt: "Pelea contra el jefe El Artillero frente a un templo de noche",
+  },
+  {
+    nombre: "EnerFondo",
+    desc: "Prototipo para invertir en energía renovable en comunidad.",
+    hecho: "React · TypeScript",
+    imagen: "/proyectos/enerfondo.webp",
+    alt: "Panel de control con las métricas de una cartera de energía renovable",
+    enlace: { texto: "Ver código", url: "https://github.com/EstbanIsLife/EnerFondo" },
+  },
+  {
+    nombre: "Biodigestor",
+    desc: "Modelo 3D de un biodigestor con medidor mecánico de nivel.",
+    hecho: "Blender",
+    imagen: "/proyectos/biodigestor.webp",
+    video: "/proyectos/biodigestor.mp4",
+    alt: "Corte de un biodigestor tubular con sus partes señaladas",
   },
 ];
 
 export default function Projects() {
   return (
-    <Segmento id="proyectos" fondo="bg-surface-2" className="justify-center">
-      <p className="apoyo mb-5 text-accent-text">
-        ({String(projects.length).padStart(2, "0")})
-      </p>
-      <Lineas
-        as="h2"
-        className="titular text-[min(12.6vw,20svh)]"
-        lineas={["Proyectos"]}
+    <Segmento id="proyectos" fondo="bg-surface-2">
+      <Vitrina
+        proyectos={proyectos}
+        titulo={
+          <Lineas
+            as="h2"
+            className="titular text-[min(11vw,8svh)] md:landscape:text-[min(8.4vw,16svh)]"
+            lineas={["Proyectos"]}
+          />
+        }
       />
-      <div className="relative mt-[5svh] grid gap-6 md:min-h-[36svh] md:grid-cols-3">
-        {/* Sentado sobre el borde de la última tarjeta */}
-        <Rincon className="-right-5 bottom-full h-[16svh] w-[32vw] translate-y-[4%] sm:-right-8 md:landscape:h-[36svh] md:landscape:w-[34vw]" />
-        {projects.map(({ Icon, title, desc, url }, i) => (
-          <Reveal key={title} delay={i * 0.1} className="h-full">
-            <TiltCard>
-              <div className="mb-3 text-3xl text-accent">
-                <Icon aria-hidden />
-              </div>
-              <h3 className="mb-2 text-2xl font-bold">{title}</h3>
-              <p className="text-base leading-relaxed text-muted">{desc}</p>
-              <a
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Ver proyecto ${title} en GitHub`}
-                className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-accent-text transition-colors hover:text-accent-strong"
-              >
-                Ver proyecto
-                <FaArrowRight
-                  className="transition-transform group-hover:translate-x-1"
-                  aria-hidden
-                />
-              </a>
-            </TiltCard>
-          </Reveal>
-        ))}
-      </div>
     </Segmento>
   );
 }

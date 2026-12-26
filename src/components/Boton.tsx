@@ -7,6 +7,8 @@ type BotonProps = {
   icono: ReactNode;
   variante?: "lleno" | "borde";
   download?: boolean;
+  /** Abre en otra pestaña. */
+  externo?: boolean;
   children: string;
 };
 
@@ -29,6 +31,7 @@ export default function Boton({
   icono,
   variante = "lleno",
   download,
+  externo,
   children,
 }: BotonProps) {
   const v = variantes[variante];
@@ -57,7 +60,12 @@ export default function Boton({
   return (
     <Magnetic>
       {href ? (
-        <a href={href} download={download} className={clases}>
+        <a
+          href={href}
+          download={download}
+          className={clases}
+          {...(externo && { target: "_blank", rel: "noopener noreferrer" })}
+        >
           {contenido}
         </a>
       ) : (
