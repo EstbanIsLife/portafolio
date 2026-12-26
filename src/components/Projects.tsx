@@ -1,6 +1,6 @@
 import Reveal from "./Reveal";
 import Lineas from "./Lineas";
-import { Segmento } from "./Segmentos";
+import { Rincon, Segmento } from "./Segmentos";
 import TiltCard from "./TiltCard";
 import { FaBolt, FaLeaf, FaGlobe, FaArrowRight } from "react-icons/fa";
 import type { IconType } from "react-icons";
@@ -37,7 +37,9 @@ export default function Projects() {
         className="titular text-[min(12.6vw,20svh)]"
         lineas={["Proyectos"]}
       />
-      <div className="mt-[5svh] grid gap-6 md:min-h-[36svh] md:grid-cols-3">
+      <div className="relative mt-[5svh] grid gap-6 md:min-h-[36svh] md:grid-cols-3">
+        {/* Sentado sobre el borde de la última tarjeta */}
+        <Rincon className="-right-5 bottom-full h-[16svh] w-[32vw] translate-y-[4%] sm:-right-8 md:landscape:h-[36svh] md:landscape:w-[34vw]" />
         {projects.map(({ Icon, title, desc, url }, i) => (
           <Reveal key={title} delay={i * 0.1} className="h-full">
             <TiltCard>

@@ -1,12 +1,15 @@
 "use client";
 
-import Image from "next/image";
+import dynamic from "next/dynamic";
 import { motion, useReducedMotion, type Variants } from "motion/react";
 import { FaGithub, FaLinkedin, FaArrowDown, FaArrowRight } from "react-icons/fa";
 import { Segmento } from "./Segmentos";
 import Boton from "./Boton";
 import NombreFisico from "./NombreFisico";
 import RotatingRole from "./RotatingRole";
+
+// Three.js pesa: se descarga aparte, sin frenar la portada.
+const Gato3D = dynamic(() => import("./Gato3D"), { ssr: false });
 
 const container: Variants = {
   hidden: {},
@@ -23,6 +26,11 @@ export default function Hero() {
 
   return (
     <Segmento id="inicio" fondo="bg-black" className="justify-between gap-6">
+      {/* En escritorio se sienta en la esquina; en celular va arriba del nombre. */}
+      <div className="pointer-events-none -mx-5 h-[30svh] sm:-mx-8 md:landscape:mx-0 md:landscape:absolute md:landscape:bottom-0 md:landscape:right-0 md:landscape:h-[min(63svh,40vw)] md:landscape:w-[42vw]">
+        <Gato3D />
+      </div>
+
       <motion.div
         variants={container}
         initial="hidden"
@@ -39,36 +47,6 @@ export default function Hero() {
           transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
         />
         <div className="relative flex w-full flex-col gap-6">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
-            className="self-center md:absolute md:bottom-0 md:right-0"
-          >
-            <div className="flip-card size-[min(56vw,30svh)] md:size-[min(23vw,41svh)] cursor-pointer">
-              <div className="flip-card-inner shadow-[0_0_0_3px_var(--color-accent-dim),var(--shadow-glow)]">
-                <div className="flip-face">
-                  <Image
-                    src="/Foto_Perfil.jpg"
-                    alt="Foto de perfil de Jaime Esteban Huertas Leguizamo"
-                    fill
-                    sizes="(min-width: 768px) 23vw, 56vw"
-                    className="object-cover"
-                    priority
-                  />
-                </div>
-                <div className="flip-face flip-back">
-                  <Image
-                    src="/imagen.jpg"
-                    alt="Easter egg: gato programador"
-                    fill
-                    sizes="(min-width: 768px) 23vw, 56vw"
-                    className="object-cover"
-                  />
-                </div>
-              </div>
-            </div>
-          </motion.div>
           <motion.div
             variants={item}
             className="pointer-events-none relative flex flex-col gap-[2svh]"
@@ -88,7 +66,7 @@ export default function Hero() {
         variants={container}
         initial="hidden"
         animate="show"
-        className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5"
+        className="relative flex flex-wrap items-center gap-x-10 gap-y-5 md:landscape:max-w-[58vw]"
       >
         <motion.div variants={item} className="flex flex-wrap gap-3 sm:gap-4">
           <Boton href="#contacto" icono={<FaArrowRight />}>

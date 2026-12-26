@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { FaPaperPlane } from "react-icons/fa";
 import Footer from "./Footer";
 import Lineas from "./Lineas";
-import { Segmento } from "./Segmentos";
+import { Rincon, Segmento } from "./Segmentos";
 import Reveal from "./Reveal";
 import Boton from "./Boton";
 
@@ -75,7 +75,11 @@ export default function Contact() {
           </form>
         </Reveal>
       </div>
-      <Footer />
+      <div className="relative">
+        {/* Sentado sobre la línea del pie */}
+        <Rincon className="-right-5 bottom-full h-[min(12svh,5.5rem)] w-[32vw] translate-y-[4%] sm:-right-8 md:landscape:h-[21svh] md:landscape:w-[26vw]" />
+        <Footer />
+      </div>
     </Segmento>
   );
 }

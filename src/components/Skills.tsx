@@ -1,6 +1,6 @@
 import Lineas from "./Lineas";
 import Reveal from "./Reveal";
-import { Segmento } from "./Segmentos";
+import { Rincon, Segmento } from "./Segmentos";
 import {
   FaHtml5,
   FaCss3Alt,
@@ -32,7 +32,7 @@ export default function Skills() {
       <p className="apoyo mb-5 text-accent-text">(Con qué trabajo)</p>
       <Lineas as="h2" className="titular text-[min(12.6vw,20svh)]" lineas={["Habilidades"]} />
       <Reveal className="mt-[5svh]">
-        <ul className="flex flex-wrap gap-x-[4vw] gap-y-[2svh]">
+        <ul className="flex flex-wrap gap-x-[4vw] md:landscape:max-w-[60vw] gap-y-[2svh]">
           {skills.map(({ name, Icon }) => (
             <li
               key={name}
@@ -44,6 +44,7 @@ export default function Skills() {
           ))}
         </ul>
       </Reveal>
+      <Rincon className="bottom-0 right-0 h-[24svh] w-[60vw] md:landscape:h-[56svh] md:landscape:w-[36vw]" />
     </Segmento>
   );
 }
