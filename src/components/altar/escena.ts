@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { iluminar, vestirGato } from "../gato/gato";
+import { crearPuntos, iluminar, vestirGato } from "../gato/gato";
 import { crearPaseo } from "../gato/paseo";
+import { crearSala, crearSombra } from "../gato/sombra";
 import { crearEscarabajo } from "./escarabajo";
 import { crearChispas, crearLlamas } from "./fuego";
 import { crearCera, crearPiedra } from "./piedra";
@@ -40,7 +41,19 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
   const escena = new THREE.Scene();
   const camara = new THREE.PerspectiveCamera(CAMPO, 1, 0.1, 50);
   // La piedra plana se tiñe entera con las luces rojas: aquí apenas rozan.
-  iluminar(escena, 0.16);
+  const luz = iluminar(escena, 0.16);
+  const sombra = crearSombra(renderer, escena, 2.5);
+  const puntos = crearPuntos();
+  const sala = crearSala({
+    sombra: sombra.uniformes,
+    color: 0x8a3216,
+    centro: new THREE.Vector2(0, 0.95),
+    radio: new THREE.Vector2(2.15, 2.0),
+    pared: 1.7,
+    conPiso: false,
+  });
+  escena.add(sala.grupo);
+  const foco = new THREE.Vector3(0, 0.7, 0);
 
   const zarpazo = crearZarpazo();
   const escarabajo = crearEscarabajo();
@@ -49,7 +62,10 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
   soporte.scale.setScalar(LARGO_BICHO);
   soporte.add(escarabajo.bicho);
   escena.add(soporte, chispas.puntos);
+  soporte.traverse((o) => o instanceof THREE.Mesh && sombra.proyecta(o));
   const uBrasa = { value: 0.3 };
+  /** Dónde está el bug y cuánto oscurece la piedra debajo. */
+  const uBicho = { value: new THREE.Vector4() };
   const fogonazo = new THREE.PointLight(0xff3a10, 0, 4, 1.6);
   fogonazo.position.copy(BLANCO).add(new THREE.Vector3(0, 0.35, 0.25));
   const vela = new THREE.PointLight(0xff8a3c, 3, 5, 1.7);
@@ -138,15 +154,18 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
         if (o.name.startsWith("Llama")) puntas.push(o.position.clone());
       });
       const llamas = crearLlamas(puntas);
-      piedra.material = crearPiedra(uBrasa);
+      piedra.material = crearPiedra(uBrasa, { ...sombra.uniformes, uBicho });
       velas.material = crearCera(llamas.uFuria);
+      sombra.proyecta(piedra);
+      sombra.proyecta(velas);
 
-      const cuerpo = vestirGato(gato, zarpazo.uniformes);
+      const cuerpo = vestirGato(gato, sombra, puntos, zarpazo.uniformes);
       crearPaseo({ gato, ...cuerpo }).sentar();
       const cuello = cuerpo.cabeza.position.clone();
       escena.add(gato, altar, llamas.malla);
 
       const mira = { x: 0, y: 0 };
+      const lampara = { x: 0 };
       let antes = performance.now();
       let cuadros = 0;
       let acumulado = 0;
@@ -182,6 +201,8 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
           alGolpear();
         }
         colocarBicho(dt, t);
+        const { x, y, z } = soporte.position;
+        uBicho.value.set(x, y, z, soporte.visible ? 1 : 0);
         chispas.uEdad.value += dt;
         llamas.uTiempo.value = t % 1000;
         llamas.uFuria.value = damp(llamas.uFuria.value, 0, 3.2, dt);
@@ -190,6 +211,15 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
         const titila = Math.sin(t * 9) * 0.1 + Math.sin(t * 23) * 0.06;
         vela.intensity = 3 * (1 + titila + llamas.uFuria.value * 0.8);
         vela2.intensity = 2.4 * (1 - titila + llamas.uFuria.value * 0.8);
+
+        // Las mismas luces tiñen el pelo del gato
+        [vela, vela2, fogonazo].forEach((l, i) => {
+          puntos.uPuntoSitio.value[i].copy(l.position);
+          puntos.uPuntoColor.value[i].copy(l.color).multiplyScalar(l.intensity * 0.16);
+        });
+        sala.uFuerza.value = 0.9 + titila * 0.5 + llamas.uFuria.value * 0.7;
+        lampara.x = damp(lampara.x, cursor.x, 2, dt);
+        luz.mover(lampara.x * 0.7, 0);
 
         // Vigila al bug; si mueves el cursor te mira a ti, salvo cuando va a golpear.
         const cazando = golpeando || muerto >= 0 || ahora - cursor.cuando > 900;
@@ -201,7 +231,10 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
           .add(sitio.set(0, -0.3 * zarpazo.inclina, zarpazo.inclina));
       };
 
-      pintar = () => renderer.render(escena, camara);
+      pintar = () => {
+        sombra.pintar(luz.direccion, foco);
+        renderer.render(escena, camara);
+      };
       if (quieto) edadBicho = LLEGADA;
       avanzar(quieto ? 0.4 : 0, antes);
       encuadrar();
@@ -240,6 +273,7 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
           (o.material as THREE.Material).dispose();
         }
       });
+      sombra.soltar();
       renderer.dispose();
       renderer.forceContextLoss();
       lienzo.remove();

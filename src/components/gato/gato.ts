@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { crearBigotes, crearOjo } from "./cara";
 import { crearCola, crearEsqueleto, pesar } from "./esqueleto";
-import { peinar, ponerPelo, type Peine } from "./pelaje";
+import { LUCES, peinar, ponerPelo, type Peine } from "./pelaje";
+import type { crearSombra } from "./sombra";
 
 const GIRO_MAX = 0.72;
 const INCLINACION_MAX = 0.36;
@@ -42,19 +43,36 @@ export function iluminar(escena: THREE.Scene, rojas = 1) {
     const l = new THREE.DirectionalLight(color, fuerza);
     l.position.set(x, y, z);
     escena.add(l);
+    return l;
   };
   escena.add(new THREE.HemisphereLight(0xffffff, 0x330000, 0.5));
-  luz(0xfff0ea, 2.2, -2.2, 3.2, 4);
+  const principal = luz(0xfff0ea, 2.2, -2.2, 3.2, 4);
   luz(0xff1a0c, 5 * rojas, 3.4, 2.2, -1.6);
   luz(0xff1a0c, 4 * rojas, -3.4, 2.4, -1.8);
+  const direccion = LUCES.uLuzDir.value[0];
+  const mover = (x: number, y: number) => {
+    principal.position.set(-3 + x * 1.8, 4.1 - y * 0.8, 3.2);
+    direccion.copy(principal.position).normalize();
+  };
+  mover(0, 0);
+  /** Dirección de la luz principal, y cómo correrla (-1..1). */
+  return { direccion, mover };
 }
+
+/** Hasta tres luces cercanas que tiñen el pelo. */
+export const crearPuntos = () => ({
+  uPuntoSitio: { value: [0, 1, 2].map(() => new THREE.Vector3(0, 9, 0)) },
+  uPuntoColor: { value: [0, 1, 2].map(() => new THREE.Color(0, 0, 0)) },
+});
 
 /**
  * Le pone pelo, ojos, bigotes y esqueleto al modelo de gato.glb.
- * `zarpa`: valores del zarpazo sentado (ver altar/zarpazo.ts).
+ * `puntos`: luces cercanas. `zarpa`: valores del zarpazo sentado (ver altar/zarpazo.ts).
  */
 export function vestirGato(
   gato: THREE.Object3D,
+  sombra: ReturnType<typeof crearSombra>,
+  puntos = crearPuntos(),
   zarpa: Record<string, { value: unknown }> = {},
 ) {
   const nodo = (n: string) => gato.getObjectByName(n)!;
@@ -71,17 +89,21 @@ export function vestirGato(
     "aPeinadoSentado",
     peinar(_sentado, _normal_sentado, peinarSentado),
   );
-  const ajustarCapas = [
+  const luces = { ...sombra.uniformes, ...puntos };
+  const pelos = [
     ponerPelo(cuerpo, 24, uTiempo, peinarPie, {
       uHuesos: { value: esqueleto.matrices },
       uSentado,
+      ...luces,
       ...zarpa,
     }),
     ponerPelo(mallaCola, 22, uTiempo, undefined, {
       uHuesos: { value: cola.matrices },
+      ...luces,
     }),
-    ponerPelo(cabeza, 16, uTiempo, peinarCabeza),
+    ponerPelo(cabeza, 16, uTiempo, peinarCabeza, luces),
   ];
+  pelos.forEach((p) => sombra.proyecta(p.malla, p.silueta));
   const nariz = nodo("Nariz") as THREE.Mesh;
   nariz.geometry.computeVertexNormals();
   nariz.material = new THREE.MeshPhysicalMaterial({
@@ -104,7 +126,7 @@ export function vestirGato(
     esqueleto,
     cola,
     /** 1 = todas las capas de pelo. */
-    densidad: (fraccion: number) => ajustarCapas.forEach((f) => f(fraccion)),
+    densidad: (fraccion: number) => pelos.forEach((p) => p.densidad(fraccion)),
     parpadear() {
       parpadeo = performance.now();
     },

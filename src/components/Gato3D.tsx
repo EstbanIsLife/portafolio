@@ -8,6 +8,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 import { iluminar, vestirGato } from "./gato/gato";
 import { crearPaseo } from "./gato/paseo";
+import { crearSala, crearSombra } from "./gato/sombra";
 import { useNavegar } from "./Transicion";
 
 // Encuadre, en unidades del modelo (el gato mide unos 2,6 de alto).
@@ -62,7 +63,22 @@ export default function Gato3D() {
 
     const escena = new THREE.Scene();
     const camara = new THREE.PerspectiveCamera(CAMPO, 1, 0.1, 50);
-    iluminar(escena);
+    const luz = iluminar(escena);
+    const sombra = crearSombra(renderer, escena, 1.9);
+    const sala = crearSala({
+      sombra: sombra.uniformes,
+      color: 0xb0452f,
+      centro: new THREE.Vector2(0.1, 1.12),
+      radio: new THREE.Vector2(1.62, 1.62),
+      pared: 0.95,
+      conPiso: true,
+    });
+    escena.add(sala.grupo);
+    const foco = new THREE.Vector3(0, 1.05, 0);
+    const pintar = () => {
+      sombra.pintar(luz.direccion, foco);
+      renderer.render(escena, camara);
+    };
     const segmentos = [...document.querySelectorAll<HTMLElement>("[data-segmento]")];
     const rincones = segmentos.map((s) => s.querySelector<HTMLElement>("[data-gato]"));
 
@@ -168,7 +184,7 @@ export default function Gato3D() {
       "/modelos/gato.glb",
       ({ scene: gato }) => {
         if (!vivo) return;
-        const cuerpo = vestirGato(gato);
+        const cuerpo = vestirGato(gato, sombra);
         cabeza = cuerpo.cabeza;
         escena.add(gato);
         const paseo = crearPaseo({ gato, ...cuerpo });
@@ -188,20 +204,23 @@ export default function Gato3D() {
         window.addEventListener("mousemove", senalar, { passive: true });
         // Se dibuja una vez, aún invisible: así no se traba al aparecer.
         encuadrar();
-        renderer.render(escena, camara);
+        pintar();
 
         const llegar = (i: number, caminando: boolean) => {
           actual = i;
           encuadrar();
           ubicar();
           if (caminando) paseo.entrar(bordeDerecho);
-          else paseo.sentar();
+          else {
+            paseo.sentar();
+            sala.uFuerza.value = 1;
+          }
         };
         alRedimensionar = () => {
           encuadrar();
           paseo.ponerBorde(bordeDerecho);
           if (paseo.estado !== "fuera") ubicar();
-          renderer.render(escena, camara);
+          pintar();
         };
         rincones.forEach((r) => r && observador.observe(r));
         window.addEventListener("resize", alRedimensionar);
@@ -220,15 +239,17 @@ export default function Gato3D() {
             if (!visible) return;
             if (i !== actual || paseo.estado === "fuera") {
               llegar(i, false);
-              renderer.render(escena, camara);
+              pintar();
             }
             ubicar();
           };
-          renderer.render(escena, camara);
+          pintar();
           quieto();
           return;
         }
 
+        const { damp } = THREE.MathUtils;
+        const lampara = { x: 0, y: 0 };
         let antes = performance.now();
         let distraccion = 0;
         let cuadros = 0;
@@ -267,7 +288,19 @@ export default function Gato3D() {
           }
 
           cuerpo.animar(ahora, dt, mira, paseo.rumbo, paseo.correr);
-          renderer.render(escena, camara);
+          // La lámpara sigue un poco al cursor, y el gato camina dentro de su sombra.
+          lampara.x = damp(lampara.x, mira.x, 2, dt);
+          lampara.y = damp(lampara.y, mira.y, 2, dt);
+          luz.mover(lampara.x, lampara.y);
+          foco.x = gato.position.x;
+          // La pared se enciende cuando llega a sentarse y se apaga cuando se va.
+          sala.uFuerza.value = damp(
+            sala.uFuerza.value,
+            cuerpo.uSentado.value,
+            cuerpo.uSentado.value > sala.uFuerza.value ? 5 : 14,
+            dt,
+          );
+          pintar();
         };
 
         let vista = -1;
@@ -325,6 +358,7 @@ export default function Gato3D() {
           (o.material as THREE.Material).dispose();
         }
       });
+      sombra.soltar();
       renderer.dispose();
       renderer.forceContextLoss();
       lienzo.remove();

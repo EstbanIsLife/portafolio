@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { glslSombra } from "../gato/sombra";
 
 const ruido = /* glsl */ `
   float azar3(vec3 p) {
@@ -17,15 +18,31 @@ const ruido = /* glsl */ `
 `;
 
 /** Piedra oscura: el grano sale de la posición, sin texturas. La huella tallada arde. */
-export function crearPiedra(uBrasa: { value: number }) {
+export function crearPiedra(uBrasa: { value: number }, sombra: Record<string, { value: unknown }>) {
   const m = new THREE.MeshStandardMaterial({ color: 0x6f6663, roughness: 0.82 });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uBrasa = uBrasa;
+    Object.assign(s.uniforms, sombra, { uBrasa });
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float _sombra;\nattribute float _marca;\nvarying vec3 vSitio;\nvarying float vSombra2;\nvarying float vMarca;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSitio = position;\nvSombra2 = _sombra;\nvMarca = _marca;");
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nuniform float uBrasa;\nvarying vec3 vSitio;\nvarying float vSombra2;\nvarying float vMarca;\n${ruido}`)
+      .replace("#include <common>", `#include <common>\nuniform float uBrasa;\nvarying vec3 vSitio;\nvarying float vSombra2;\nvarying float vMarca;\nuniform vec4 uBicho;\n${glslSombra}\n${ruido}`)
+      .replace(
+        "#include <lights_fragment_end>",
+        `#include <lights_fragment_end>
+        // La luz principal no llega donde el gato, el bug o la losa la tapan
+        float enSombra = tapada(vSitio + vec3(0.0, 0.012, 0.012), 0.009, 0.003, azar3(vSitio * 900.0) * 6.283);
+        reflectedLight.directDiffuse *= 1.0 - 0.8 * enSombra;
+        // Bajo el gato y bajo el bug casi no entra ninguna luz
+        float encima = smoothstep(-0.06, 0.0, vSitio.y);
+        float junto = smoothstep(1.0, 0.35, length((vSitio.xz - vec2(0.0, 0.02)) / vec2(0.78, 0.7)));
+        vec3 alBicho = vSitio - uBicho.xyz;
+        junto = max(junto, uBicho.w * smoothstep(1.0, 0.3, length(alBicho.xz / vec2(0.2, 0.13))));
+        float hueco = 1.0 - 0.72 * junto * encima;
+        reflectedLight.directDiffuse *= hueco;
+        reflectedLight.indirectDiffuse *= hueco;
+        reflectedLight.directSpecular *= 1.0 - 0.9 * enSombra;`,
+      )
       .replace(
         "#include <color_fragment>",
         `float grueso = ruido3(vSitio * 5.0);

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { glslSombra } from "./sombra";
 
 /**
  * Pelo por capas: la piel se dibuja varias veces, cada una un poco más afuera,
@@ -65,9 +66,23 @@ const vertexShader = /* glsl */ `
   varying float vMancha;
   varying float vSombra;
   varying float vLargo;
+  varying float vTapada;
+  varying vec3 vPuntos;
+  #ifndef SILUETA
+    #define MUESTRAS 4
+    ${glslSombra}
+    uniform vec3 uLuzDir[3];
+    // Luces cercanas: velas y fogonazo
+    uniform vec3 uPuntoSitio[3];
+    uniform vec3 uPuntoColor[3];
+  #endif
 
   void main() {
-    float h = capa / (uCapas - 1.0);
+    #ifdef SILUETA
+      float h = 0.45; // para la sombra basta una capa, a medio pelo
+    #else
+      float h = capa / (uCapas - 1.0);
+    #endif
     float sombra = aPelo.w;
     float tupido = aPelo.x;
     vec3 base = position;
@@ -129,6 +144,22 @@ const vertexShader = /* glsl */ `
     vMancha = aPelo.z;
     vSombra = sombra;
     vLargo = tupido;
+    #ifdef SILUETA
+      vTapada = 0.0;
+      vPuntos = vec3(0.0);
+    #else
+      // Por vértice: es suave y no cuesta en cada una de las capas
+      vTapada = dot(vNormal2, uLuzDir[0]) < -0.3
+        ? 1.0
+        : tapada(mundo.xyz + vNormal2 * 0.04, 0.018, 0.004, 0.0);
+      vPuntos = vec3(0.0);
+      for (int i = 0; i < 3; i++) {
+        vec3 l = uPuntoSitio[i] - mundo.xyz;
+        float d2 = dot(l, l);
+        float da = clamp(dot(vNormal2, l * inversesqrt(d2)) * 0.8 + 0.2, 0.0, 1.0);
+        vPuntos += uPuntoColor[i] * da / (0.25 + d2);
+      }
+    #endif
     gl_Position = projectionMatrix * viewMatrix * mundo;
   }
 `;
@@ -147,6 +178,8 @@ const fragmentShader = /* glsl */ `
   varying float vMancha;
   varying float vSombra;
   varying float vLargo;
+  varying float vTapada;
+  varying vec3 vPuntos;
 
   float azar(vec3 p) {
     p = fract(p * 0.1031);
@@ -178,13 +211,14 @@ const fragmentShader = /* glsl */ `
     float raiz = mix(1.0, mix(0.3, 1.12, vAltura), clamp(vLargo * 4.0, 0.0, 1.0));
     float sombra = raiz * mix(0.4, 1.0, vSombra);
 
-    vec3 luz = color * vec3(0.33, 0.3, 0.31) * (0.6 + 0.4 * N.y);
+    vec3 luz = color * vec3(0.23, 0.2, 0.22) * (0.6 + 0.4 * N.y);
     float borde = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.5);
     for (int i = 0; i < 3; i++) {
       vec3 L = uLuzDir[i];
       float NL = dot(N, L);
       // Las rojas solo perfilan el contorno; la clara cubre más.
       float llega = i == 0 ? smoothstep(-0.08, 0.9, NL) : smoothstep(0.12, 1.0, NL);
+      if (i == 0) llega *= 1.0 - 0.82 * vTapada;
       float TL = dot(T, L);
       float difuso = sqrt(max(0.0, 1.0 - TL * TL)) * llega;
       vec3 H = normalize(L + V);
@@ -196,6 +230,7 @@ const fragmentShader = /* glsl */ `
       c += borde * smoothstep(-0.4, 0.6, NL) * 0.075 * (0.3 + vAltura);
       luz += uLuzColor[i] * c;
     }
+    luz += color * vPuntos;
     gl_FragColor = vec4(luz * sombra, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -321,10 +356,22 @@ export function ponerPelo(
   malla.material = material;
   malla.frustumCulled = false;
 
-  /** Cambia la densidad: 1 = todas las capas. */
-  return (fraccion: number) => {
-    const n = Math.round(capas * fraccion);
-    g.instanceCount = n;
-    material.uniforms.uCapas.value = n;
+  // Solo la forma, para dibujar la sombra. Comparte la pose con el pelo.
+  const silueta = new THREE.ShaderMaterial({
+    vertexShader,
+    fragmentShader: "void main() { gl_FragColor = vec4(1.0); }",
+    defines: { ...material.defines, SILUETA: "" },
+    uniforms: material.uniforms,
+  });
+
+  return {
+    malla,
+    silueta,
+    /** Cambia la densidad: 1 = todas las capas. */
+    densidad(fraccion: number) {
+      const n = Math.round(capas * fraccion);
+      g.instanceCount = n;
+      material.uniforms.uCapas.value = n;
+    },
   };
 }
