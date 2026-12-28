@@ -25,8 +25,11 @@ export const glslVelo = /* glsl */ `
   }
 `;
 
-/** Grietas en un cubo que se repite: qué tan cerca está cada punto del borde entre dos placas. */
-function crearGrietas() {
+/**
+ * Grietas en un cubo que se repite: qué tan cerca está cada punto del borde entre dos placas.
+ * Se calculan de a pocas rebanadas, sin trabar la página; `lista` recibe la textura.
+ */
+function crearGrietas(lista: (t: THREE.Data3DTexture) => void) {
   const LADO = 64;
   const PLACAS = 4;
   let semilla = 7;
@@ -34,7 +37,7 @@ function crearGrietas() {
   const centros = Float32Array.from({ length: PLACAS ** 3 * 3 }, () => 0.1 + suerte() * 0.8);
   const datos = new Uint8Array(LADO ** 3);
   const vuelta = (n: number) => (n + PLACAS) % PLACAS;
-  for (let i = 0; i < datos.length; i++) {
+  const calcular = (i: number) => {
     const x = ((i % LADO) / LADO) * PLACAS;
     const y = ((Math.floor(i / LADO) % LADO) / LADO) * PLACAS;
     const z = (Math.floor(i / (LADO * LADO)) / LADO) * PLACAS;
@@ -52,14 +55,27 @@ function crearGrietas() {
       else if (d < segundo) segundo = d;
     }
     datos[i] = Math.min(1, (segundo - cerca) * 2) * 255;
-  }
-  const t = new THREE.Data3DTexture(datos, LADO, LADO, LADO);
-  t.format = THREE.RedFormat;
-  t.minFilter = t.magFilter = THREE.LinearFilter;
-  t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
-  t.unpackAlignment = 1;
-  t.needsUpdate = true;
-  return t;
+  };
+  let hechas = 0;
+  let espera: ReturnType<typeof setTimeout>;
+  const seguir = () => {
+    const hasta = performance.now() + 5;
+    while (hechas < datos.length && performance.now() < hasta)
+      for (let n = 0; n < LADO; n++) calcular(hechas++);
+    if (hechas < datos.length) espera = setTimeout(seguir, 16);
+    else lista(crearTextura());
+  };
+  espera = setTimeout(seguir, 1200); // primero que aparezca el gato
+  const crearTextura = () => {
+    const t = new THREE.Data3DTexture(datos, LADO, LADO, LADO);
+    t.format = THREE.RedFormat;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
+    t.unpackAlignment = 1;
+    t.needsUpdate = true;
+    return t;
+  };
+  return () => clearTimeout(espera);
 }
 
 /** Medio ancho del filo encendido, en celdas. */
@@ -72,7 +88,7 @@ const DURA = 3.6;
 
 /** Fluido 2D sobre el lienzo del gato. Las posiciones van en píxeles desde arriba a la izquierda. */
 export function crearVelo() {
-  VELO.uGrietas.value = crearGrietas();
+  const cancelar = crearGrietas((t) => (VELO.uGrietas.value = t));
   let ancho = 0;
   let alto = 0;
   let W = 0;
@@ -194,6 +210,7 @@ export function crearVelo() {
       VELO.uNinja.value = activo ? 1 : 0;
     },
     soltar() {
+      cancelar();
       textura?.dispose();
       VELO.uGrietas.value?.dispose();
       VELO.uNinja.value = 0;

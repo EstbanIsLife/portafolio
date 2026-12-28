@@ -40,7 +40,7 @@ export function crearSombra(
   const luz = new THREE.OrthographicCamera(-alcance, alcance, alcance, -alcance, 0.1, 14);
   luz.layers.set(CAPA);
   const simple = new THREE.MeshBasicMaterial();
-  const objetos: { malla: THREE.Mesh; silueta: THREE.Material }[] = [];
+  const objetos: { malla: THREE.Mesh; silueta: THREE.Material; forma?: THREE.BufferGeometry }[] = [];
   const uniformes = {
     uSombra: { value: destino.depthTexture },
     uSombraMatriz: { value: new THREE.Matrix4() },
@@ -48,10 +48,13 @@ export function crearSombra(
 
   return {
     uniformes,
-    /** `silueta`: material que repite la deformación de la malla, si la tiene. */
-    proyecta(malla: THREE.Mesh, silueta: THREE.Material = simple) {
+    /**
+     * `silueta`: material que repite la deformación de la malla, si la tiene.
+     * `forma`: la geometría para la sombra, si no es la misma que se ve.
+     */
+    proyecta(malla: THREE.Mesh, silueta: THREE.Material = simple, forma?: THREE.BufferGeometry) {
       malla.layers.enable(CAPA);
-      objetos.push({ malla, silueta });
+      objetos.push({ malla, silueta, forma });
     },
     /** Dibuja la sombra vista desde `direccion`, alrededor de `centro`. */
     pintar(direccion: THREE.Vector3, centro: THREE.Vector3) {
@@ -62,30 +65,33 @@ export function crearSombra(
         luz.projectionMatrix,
         luz.matrixWorldInverse,
       );
-      const propios = objetos.map(({ malla }) => malla.material);
-      // El pelo se dibuja en muchas capas, pero a la sombra le basta una
-      const capas = objetos.map(({ malla }) => {
-        const g = malla.geometry;
-        if (!(g instanceof THREE.InstancedBufferGeometry) || !g.attributes.capa) return 0;
-        const n = g.instanceCount;
-        g.instanceCount = 1;
-        return n;
+      const propios = objetos.map(({ malla }) => [malla.material, malla.geometry] as const);
+      objetos.forEach(({ malla, silueta, forma }) => {
+        malla.material = silueta;
+        if (forma) malla.geometry = forma;
       });
-      objetos.forEach(({ malla, silueta }) => (malla.material = silueta));
       renderer.setRenderTarget(destino);
       renderer.clear();
       renderer.render(escena, luz);
       renderer.setRenderTarget(null);
       objetos.forEach(({ malla }, i) => {
-        malla.material = propios[i];
-        if (capas[i]) (malla.geometry as THREE.InstancedBufferGeometry).instanceCount = capas[i];
+        [malla.material, malla.geometry] = propios[i];
       });
+    },
+    /** Manda a compilar los programas de unas mallas como se usan aquí, sin dibujarlas. */
+    preparar(mallas: THREE.Object3D) {
+      renderer.setRenderTarget(destino);
+      renderer.compile(mallas, luz);
+      renderer.setRenderTarget(null);
     },
     soltar() {
       destino.depthTexture?.dispose();
       destino.dispose();
       simple.dispose();
-      objetos.forEach(({ silueta }) => silueta.dispose());
+      objetos.forEach(({ silueta, forma }) => {
+        silueta.dispose();
+        forma?.dispose();
+      });
     },
   };
 }

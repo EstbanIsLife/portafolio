@@ -5,6 +5,7 @@ import { crearMechones } from "./mechones";
 import { LUCES, peinar, ponerPelo, type Dibujo, type Peine } from "./pelaje";
 import type { crearSombra } from "./sombra";
 import { glslVelo, VELO } from "./velo";
+import { crearVisible } from "./visible";
 
 const GIRO_MAX = 0.72;
 const INCLINACION_MAX = 0.36;
@@ -116,12 +117,14 @@ export const crearPuntos = () => ({
 /**
  * Le pone pelo, ojos, bigotes y esqueleto al modelo de gato.glb.
  * `puntos`: luces cercanas. `zarpa`: valores del zarpazo sentado (ver altar/zarpazo.ts).
+ * `hebras`: parte de los pelos sueltos que se crean.
  */
 export function vestirGato(
   gato: THREE.Object3D,
-  sombra: ReturnType<typeof crearSombra>,
+  sombra: Pick<ReturnType<typeof crearSombra>, "uniformes" | "proyecta">,
   puntos = crearPuntos(),
   zarpa: Record<string, { value: unknown }> = {},
+  hebras = 1,
 ) {
   const nodo = (n: string) => gato.getObjectByName(n)!;
   const cuerpo = nodo("Cuerpo") as THREE.Mesh;
@@ -154,7 +157,7 @@ export function vestirGato(
       dibujarCuerpo,
       peinarPie,
       { uHuesos: { value: esqueleto.matrices }, uSentado, ...luces, ...zarpa },
-      100000,
+      Math.ceil(100000 * hebras),
     ),
     ponerPelo(
       mallaCola,
@@ -163,7 +166,7 @@ export function vestirGato(
       dibujarCola,
       undefined,
       { uHuesos: { value: cola.matrices }, ...luces },
-      16000,
+      Math.ceil(16000 * hebras),
     ),
     ponerPelo(
       cabeza,
@@ -172,10 +175,20 @@ export function vestirGato(
       dibujarCabeza,
       peinarCabeza,
       { uAcostado: { value: 1 }, ...luces },
-      48000,
+      Math.ceil(48000 * hebras),
     ),
   ];
-  pelos.forEach((p) => sombra.proyecta(p.malla, p.silueta));
+  pelos.forEach((p) => sombra.proyecta(p.malla, p.silueta, p.forma));
+  const visible = crearVisible(
+    pelos.map(({ malla, forma, mostrar }, i) => ({
+      malla,
+      mostrar,
+      indice: forma.index!.array,
+      huesos: [esqueleto.matrices, cola.matrices, undefined][i],
+      uSentado: i ? undefined : uSentado,
+      acostado: i === 2 ? 1 : 0,
+    })),
+  );
   const nariz = nodo("Nariz") as THREE.Mesh;
   nariz.geometry.computeVertexNormals();
   const cuero = new THREE.MeshPhysicalMaterial({
@@ -231,8 +244,10 @@ export function vestirGato(
     uSentado,
     esqueleto,
     cola,
-    /** Pelos sueltos, uno por uno: 1 = todos. */
-    poblar: (fraccion: number) => pelos.forEach((p) => p.poblar(fraccion)),
+    /** Deja para dibujar solo el pelaje que ve la cámara. Sin llamarla se dibuja entero. */
+    visible,
+    /** Pelos sueltos, uno por uno, y capas de abajo: 1 = todos. */
+    poblar: (fraccion: number, capas = 1) => pelos.forEach((p) => p.poblar(fraccion, capas)),
     parpadear() {
       parpadeo = performance.now();
     },

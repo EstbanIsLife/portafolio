@@ -9,7 +9,10 @@ import NombreFisico from "./NombreFisico";
 import RotatingRole from "./RotatingRole";
 
 // Three.js pesa: se descarga aparte, sin frenar la portada.
-const Gato3D = dynamic(() => import("./Gato3D"), { ssr: false });
+const traerGato = () => import("./Gato3D");
+const Gato3D = dynamic(traerGato, { ssr: false });
+// En el navegador se pide de una vez, sin esperar a que React arme la página.
+if (typeof window !== "undefined") void traerGato();
 
 const container: Variants = {
   hidden: {},

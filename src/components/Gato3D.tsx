@@ -9,6 +9,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { crearCalidad } from "./gato/calidad";
 import { iluminar, vestirGato } from "./gato/gato";
 import { amanecer, crearNoche, type Noche } from "./gato/noche";
+import { adelantar } from "./gato/muestra";
 import { crearPaseo } from "./gato/paseo";
 import { crearSala, crearSombra } from "./gato/sombra";
 import { crearVelo, VELO } from "./gato/velo";
@@ -26,6 +27,12 @@ const LARGO_GATO = 1.5;
 const SE_VA = 0.08;
 /** Milisegundos que manda una sección antes de que entre: si solo va de paso, no se asoma. */
 const ESPERA = 130;
+/** Mientras se desplaza la página, el gato sentado cede la tarjeta gráfica: ms entre cuadros. */
+const CEDE = 160;
+/** Milisegundos sin moverse para dar por terminado el desplazamiento. */
+const REPOSO = 140;
+/** Parte de las capas de pelo con la que camina: en movimiento no se distinguen. */
+const CAPAS_ANDANDO = 0.58;
 /** Tamaño de la mancha que descubre al ninja: con cursor, y al tocarlo con el dedo. */
 const MANCHA = 0.13;
 const SALPICA = 0.34;
@@ -86,7 +93,9 @@ export default function Gato3D() {
     });
     escena.add(sala.grupo);
     const foco = new THREE.Vector3(0, 1.05, 0);
+    let recortar = () => {};
     const pintar = () => {
+      recortar();
       sombra.pintar(luz.direccion, foco);
       renderer.getDrawingBufferSize(VELO.uLienzo.value);
       renderer.render(escena, camara);
@@ -166,6 +175,12 @@ export default function Gato3D() {
       return x * x + y * y < holgura * holgura;
     };
 
+    let ultimoScroll = -Infinity;
+    const alDesplazar = () => {
+      ultimoScroll = performance.now();
+    };
+    const desplazando = (ahora: number) => ahora - ultimoScroll < REPOSO;
+
     let alRedimensionar = () => {};
     const observador = new ResizeObserver(() => alRedimensionar());
 
@@ -214,14 +229,19 @@ export default function Gato3D() {
       document.body.style.cursor = sobre ? "pointer" : "";
     };
 
+    adelantar(renderer, escena, camara, sombra);
     new GLTFLoader().load(
       "/modelos/gato.glb",
-      ({ scene: gato }) => {
+      async ({ scene: gato }) => {
         if (!vivo) return;
         const cuerpo = vestirGato(gato, sombra);
         cabeza = cuerpo.cabeza;
         escena.add(gato);
+        // Mientras la tarjeta gráfica termina de prepararse, la página responde
+        await renderer.compileAsync(escena, camara);
+        if (!vivo) return;
         const paseo = crearPaseo({ gato, ...cuerpo });
+        recortar = () => cuerpo.visible(camara, paseo.estado === "quieto");
         let toques = 0;
         let ultimoToque = 0;
         alTocar = (e) => {
@@ -295,10 +315,12 @@ export default function Gato3D() {
         let antes = performance.now();
         let distraccion = 0;
         let poblado = 1;
+        let frondoso = 1;
         let sentadoDesde = 0;
         const dibujar = () => {
           const ahora = performance.now();
-          calidad.medir(ahora - antes);
+          // Al ceder el turno va lento a propósito: eso no cuenta para la calidad
+          if (!desplazando(ahora)) calidad.medir(ahora - antes);
           const dt = Math.min(0.1, (ahora - antes) / 1000);
           antes = ahora;
           paseo.avanzar(dt);
@@ -306,7 +328,8 @@ export default function Gato3D() {
           else sentadoDesde ||= ahora;
           // Caminando no se alcanza a ver cada pelo: lleva menos, y al sentarse los recupera.
           poblado = damp(poblado, calidad.pelos * (paseo.estado === "quieto" ? 1 : 0.6), 5, dt);
-          cuerpo.poblar(poblado);
+          frondoso = damp(frondoso, paseo.estado === "quieto" ? 1 : CAPAS_ANDANDO, 5, dt);
+          cuerpo.poblar(poblado, frondoso);
 
           // Sin cursor (celular) o tras un rato quieto, mira alrededor.
           if (ahora - ultimoGesto > 5000 && ahora > distraccion) {
@@ -389,12 +412,15 @@ export default function Gato3D() {
             paseo.estado !== "fuera" && (paseo.estado !== "quieto" || aLaVista(actual));
           lienzo.style.visibility = visible ? "visible" : "hidden";
           if (visible) {
-            if (calidad.lista()) dibujar();
+            const cede = desplazando(ahora);
+            const toca = !cede || paseo.estado !== "quieto" || ahora - antes > CEDE;
+            if (toca && calidad.lista(cede ? 1 : undefined)) dibujar();
           } else antes = performance.now();
         };
         ciclo();
         window.addEventListener("pointermove", alMover, { passive: true });
         window.addEventListener("pointerdown", alMover, { passive: true });
+        window.addEventListener("scroll", alDesplazar, { passive: true });
         window.addEventListener("pointermove", alPasar, { passive: true });
         window.addEventListener("pointerdown", alPasar, { passive: true });
         window.addEventListener("pointerup", alSoltar);
@@ -420,6 +446,7 @@ export default function Gato3D() {
       window.removeEventListener("resize", alRedimensionar);
       window.removeEventListener("pointermove", alMover);
       window.removeEventListener("pointerdown", alMover);
+      window.removeEventListener("scroll", alDesplazar);
       window.removeEventListener("pointermove", alPasar);
       window.removeEventListener("pointerdown", alPasar);
       window.removeEventListener("pointerup", alSoltar);

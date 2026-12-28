@@ -55,7 +55,7 @@ export function crearCalidad(renderer: THREE.WebGLRenderer, alFallar: () => void
      * Si cabe otro cuadro. Mandarle más de los que alcanza a dibujar los acumula
      * hasta que el controlador se reinicia y el gato desaparece.
      */
-    lista() {
+    lista(enCamino = EN_CAMINO) {
       const ahora = performance.now();
       while (marcas.length) {
         const { marca, cuando } = marcas[0];
@@ -64,7 +64,7 @@ export function crearCalidad(renderer: THREE.WebGLRenderer, alFallar: () => void
         gl.deleteSync(marca);
         marcas.shift();
       }
-      return marcas.length < EN_CAMINO;
+      return marcas.length < enCamino;
     },
     /** Se llama después de mandar un cuadro. */
     enviar() {

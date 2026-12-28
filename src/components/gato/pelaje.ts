@@ -412,7 +412,10 @@ function tramar(g: THREE.BufferGeometry, origen: THREE.BufferGeometry, dibujo: D
     rejilla.set([p.x + onda(0), p.y + onda(9), p.z + onda(21)], i * 3);
     const mechon = ruido(x * 30, y * 13, z * 26);
     trama.set([mechon, raya, contorno, 0.72 + 0.62 * ruido(x * 17 + 3, y * 7, z * 15)], i * 4);
-    pelo.set([Math.max(minimo, _largo.getX(i)), _piel.getX(i), _mancha.getX(i), _sombra.getX(i)], i * 4);
+    pelo.set(
+      [Math.max(minimo, _largo.getX(i)), _piel.getX(i), _mancha.getX(i), _sombra.getX(i)],
+      i * 4,
+    );
   }
   g.setAttribute("aPelo", new THREE.BufferAttribute(pelo, 4));
   g.setAttribute("aRejilla", new THREE.BufferAttribute(rejilla, 3));
@@ -448,7 +451,18 @@ const OPACO = {
   blendDstAlpha: THREE.OneFactor,
 } as const;
 
+/** Los datos de un atributo en una sola lista: leerlos uno por uno por su interfaz es lento. */
+const lista = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => {
+  if (a instanceof THREE.BufferAttribute && !a.normalized) return a.array;
+  const datos = new Float32Array(a.count * a.itemSize);
+  for (let i = 0; i < a.count; i++)
+    for (let k = 0; k < a.itemSize; k++) datos[i * a.itemSize + k] = a.getComponent(i, k);
+  return datos;
+};
+
 const TRAMOS = 4;
+/** Las hebras van en gajos, según hacia dónde da la piel: los de atrás no se dibujan. */
+const GAJOS = 12;
 
 /**
  * Pelos de verdad, repartidos al azar por la piel. Cada uno copia los datos del punto
@@ -481,33 +495,81 @@ function crearHebras(g: THREE.InstancedBufferGeometry, pelo: THREE.ShaderMateria
   );
   const copias = nombres.map((nombre) => {
     const de = g.attributes[nombre];
-    return { nombre, de, n: de.itemSize, a: new Float32Array(total * de.itemSize) };
+    return { nombre, de: lista(de), n: de.itemSize, a: new Float32Array(total * de.itemSize) };
   });
   const azares = new Float32Array(total * 4);
+  // Primero se sortean todas; después se copian ordenadas por gajo
+  const cual = new Uint32Array(total);
+  const gajo = new Uint8Array(total);
+  const uv = new Float32Array(total * 2);
+  const suelto = new Float32Array(total * 4);
+  const mira = g.attributes._normal_sentado ?? g.attributes.normal;
   for (let i = 0; i < total; i++) {
     const meta = suerte() * suma;
-    let [desde, hasta] = [0, caras - 1];
+    let desde = 0;
+    let hasta = caras - 1;
     while (desde < hasta) {
       const medio = (desde + hasta) >> 1;
       if (area[medio] < meta) desde = medio + 1;
       else hasta = medio;
     }
-    let [u, v] = [suerte(), suerte()];
-    if (u + v > 1) [u, v] = [1 - u, 1 - v];
+    let u = suerte();
+    let v = suerte();
+    if (u + v > 1) {
+      u = 1 - u;
+      v = 1 - v;
+    }
+    cual[i] = desde;
+    uv[i * 2] = u;
+    uv[i * 2 + 1] = v;
+    for (let k = 0; k < 4; k++) suelto[i * 4 + k] = suerte();
+    const x = indice.getX(desde * 3);
+    const vuelta = Math.atan2(mira.getX(x), mira.getZ(x)) / (Math.PI * 2) + 1;
+    gajo[i] = Math.floor(vuelta * GAJOS) % GAJOS;
+  }
+  const cuantas = new Array<number>(GAJOS).fill(0);
+  gajo.forEach((q) => cuantas[q]++);
+  const inicio = cuantas.map((_, q) => cuantas.slice(0, q).reduce((s, n) => s + n, 0));
+  const sigue = [...inicio];
+  const vertices = position.count;
+  const toca = new Uint8Array(GAJOS * vertices);
+  // Para cada pelo, ya en su orden: los tres vértices donde nace, cuánto pesa cada uno y el más cercano
+  const nace = new Uint32Array(total * 4);
+  const pesa = new Float32Array(total * 3);
+  const orilla = indice.array;
+  for (let o = 0; o < total; o++) {
+    const q = gajo[o];
+    const i = sigue[q]++;
+    const u = uv[o * 2];
+    const v = uv[o * 2 + 1];
     const w = 1 - u - v;
-    const [x, y, z] = [0, 1, 2].map((k) => indice.getX(desde * 3 + k));
-    const cerca = w > u && w > v ? x : u > v ? y : z;
-    for (const { nombre, de, n, a: datos } of copias)
-      for (let k = 0; k < n; k++)
-        // Los huesos no se promedian: son números de lista
-        datos[i * n + k] =
-          nombre === "aHueso" || nombre === "aPeso"
-            ? de.getComponent(cerca, k)
-            : de.getComponent(x, k) * w + de.getComponent(y, k) * u + de.getComponent(z, k) * v;
-    for (let k = 0; k < 4; k++) azares[i * 4 + k] = suerte();
+    const cara = cual[o] * 3;
+    const x = orilla[cara];
+    const y = orilla[cara + 1];
+    const z = orilla[cara + 2];
+    toca[q * vertices + x] = toca[q * vertices + y] = toca[q * vertices + z] = 1;
+    nace[i * 4] = x;
+    nace[i * 4 + 1] = y;
+    nace[i * 4 + 2] = z;
+    nace[i * 4 + 3] = w > u && w > v ? x : u > v ? y : z;
+    pesa[i * 3] = w;
+    pesa[i * 3 + 1] = u;
+    pesa[i * 3 + 2] = v;
+    for (let k = 0; k < 4; k++) azares[i * 4 + k] = suelto[o * 4 + k];
+  }
+  for (const { nombre, de, n, a: datos } of copias) {
+    // Los huesos no se promedian: son números de lista
+    const entero = nombre === "aHueso" || nombre === "aPeso";
+    for (let k = 0; k < n; k++)
+      if (entero) for (let i = 0; i < total; i++) datos[i * n + k] = de[nace[i * 4 + 3] * n + k];
+      else
+        for (let i = 0; i < total; i++)
+          datos[i * n + k] =
+            de[nace[i * 4] * n + k] * pesa[i * 3] +
+            de[nace[i * 4 + 1] * n + k] * pesa[i * 3 + 1] +
+            de[nace[i * 4 + 2] * n + k] * pesa[i * 3 + 2];
   }
 
-  const cinta = new THREE.InstancedBufferGeometry();
   const lados: number[] = [];
   const orden: number[] = [];
   for (let t = 0; t <= TRAMOS; t++) {
@@ -515,12 +577,8 @@ function crearHebras(g: THREE.InstancedBufferGeometry, pelo: THREE.ShaderMateria
     const k = t * 2;
     if (t < TRAMOS) orden.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
   }
-  cinta.setIndex(orden);
-  cinta.setAttribute("aHebra", new THREE.Float32BufferAttribute(lados, 2));
-  for (const { nombre, n, a: datos } of copias)
-    cinta.setAttribute(nombre, new THREE.InstancedBufferAttribute(datos, n));
-  cinta.setAttribute("aAzar", new THREE.InstancedBufferAttribute(azares, 4));
-  cinta.instanceCount = total;
+  const indiceCinta = new THREE.Uint16BufferAttribute(orden, 1);
+  const aHebra = new THREE.Float32BufferAttribute(lados, 2);
 
   const uAlto = { value: 1 };
   const material = new THREE.ShaderMaterial({
@@ -532,13 +590,31 @@ function crearHebras(g: THREE.InstancedBufferGeometry, pelo: THREE.ShaderMateria
     defines: { ...pelo.defines, HEBRA: "" },
     uniforms: { ...pelo.uniforms, uAlto, uGrosor: { value: 1 } },
   });
-  const malla = new THREE.Mesh(cinta, material);
-  malla.frustumCulled = false;
   const medida = new THREE.Vector2();
-  malla.onBeforeRender = (renderer) => {
-    uAlto.value = renderer.getDrawingBufferSize(medida).y;
-  };
-  return malla;
+  const gajos = cuantas.flatMap((n, q) => {
+    if (!n) return [];
+    const nacen: number[] = [];
+    for (let i = 0; i < vertices; i++) if (toca[q * vertices + i]) nacen.push(i);
+    const cinta = new THREE.InstancedBufferGeometry();
+    cinta.setIndex(indiceCinta);
+    cinta.setAttribute("aHebra", aHebra);
+    const trozo = (datos: Float32Array, lado: number) =>
+      new THREE.InstancedBufferAttribute(
+        datos.subarray(inicio[q] * lado, (inicio[q] + n) * lado),
+        lado,
+      );
+    for (const { nombre, n: lado, a: datos } of copias)
+      cinta.setAttribute(nombre, trozo(datos, lado));
+    cinta.setAttribute("aAzar", trozo(azares, 4));
+    cinta.instanceCount = n;
+    const malla = new THREE.Mesh(cinta, material);
+    malla.frustumCulled = false;
+    malla.onBeforeRender = (renderer) => {
+      uAlto.value = renderer.getDrawingBufferSize(medida).y;
+    };
+    return { malla, cinta, total: n, nacen };
+  });
+  return { gajos, material };
 }
 
 /** Convierte una malla del GLB en una malla con pelo. */
@@ -633,15 +709,36 @@ export function ponerPelo(
   malla.add(fondo);
 
   const sueltas = hebras ? crearHebras(g, material, hebras) : undefined;
-  if (sueltas) malla.add(sueltas);
+  sueltas?.gajos.forEach((q) => malla.add(q.malla));
+
+  // La sombra necesita el gato entero, aunque en pantalla se dibuje solo una parte
+  const forma = new THREE.InstancedBufferGeometry();
+  forma.setIndex(origen.index);
+  for (const [nombre, a] of Object.entries(g.attributes)) forma.setAttribute(nombre, a);
+  forma.instanceCount = 1;
 
   return {
     malla,
     silueta,
-    /** Cuántos de los pelos sueltos se dibujan (0..1). */
-    poblar(fraccion: number) {
+    forma,
+    /** Deja solo los triángulos y las hebras que se ven (ver visible.ts). */
+    mostrar(visto: Uint8Array, triangulos: Uint16Array, cuantos: number) {
+      if (g.index === origen.index) {
+        const propio = new THREE.BufferAttribute(triangulos, 1);
+        propio.setUsage(THREE.DynamicDrawUsage);
+        g.setIndex(propio);
+        contorno.setIndex(propio);
+      }
+      g.index!.needsUpdate = true;
+      g.setDrawRange(0, cuantos);
+      contorno.setDrawRange(0, cuantos);
+      sueltas?.gajos.forEach((q) => (q.malla.visible = q.nacen.some((i) => visto[i])));
+    },
+    /** Cuántos de los pelos sueltos y de las capas de abajo se dibujan (0..1). */
+    poblar(fraccion: number, deCapas = 1) {
+      g.instanceCount = material.uniforms.uCapas.value = Math.round(capas * deCapas);
       if (!sueltas) return;
-      sueltas.geometry.instanceCount = Math.round(hebras * fraccion);
+      sueltas.gajos.forEach((q) => (q.cinta.instanceCount = Math.round(q.total * fraccion)));
       // Si son menos, cada uno es más grueso: el pelaje cubre lo mismo
       sueltas.material.uniforms.uGrosor.value = 1 / Math.sqrt(fraccion);
     },
