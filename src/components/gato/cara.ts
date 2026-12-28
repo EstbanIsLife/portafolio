@@ -26,6 +26,7 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform vec3 uLuzDir[3];
   uniform vec3 uLuzColor[3];
+  uniform float uAmbiente;
   uniform float uPupila;
   varying vec3 vLocal;
   varying vec3 vMiraLocal;
@@ -91,7 +92,9 @@ const fragmentShader = /* glsl */ `
     float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
     for (int i = 1; i < 3; i++) color += uLuzColor[i] * fresnel * 0.07 * smoothstep(-0.2, 0.6, dot(N, uLuzDir[i]));
 
-    gl_FragColor = vec4(color, 1.0);
+    // A oscuras el fondo del ojo devuelve la luz: brilla el iris y la pupila queda negra
+    vec3 brillo = vec3(0.16, 0.62, 0.05) * (0.55 + 0.9 * fibras) * smoothstep(0.86, 0.5, r) * (1.0 - pupila);
+    gl_FragColor = vec4(mix(brillo, color, uAmbiente), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -101,6 +104,7 @@ const fragmentShader = /* glsl */ `
 const fragmentoParpado = /* glsl */ `
   uniform vec3 uLuzDir[3];
   uniform vec3 uLuzColor[3];
+  uniform float uAmbiente;
   uniform float uGiro;
   varying vec3 vLocal;
   varying vec3 vNormal2;
@@ -123,7 +127,7 @@ const fragmentoParpado = /* glsl */ `
     // Cerrado del todo se ve la línea de las pestañas, curva y más baja que el centro
     float linea = abs(vCuenca.y + 0.26 - 0.3 * vCuenca.x * vCuenca.x);
     color *= mix(1.0, smoothstep(0.03, 0.12, linea + (hebras - 0.5) * 0.05), smoothstep(0.7, 1.2, uGiro));
-    vec3 luz = color * vec3(0.23, 0.2, 0.22);
+    vec3 luz = color * vec3(0.23, 0.2, 0.22) * uAmbiente;
     for (int i = 0; i < 3; i++) luz += uLuzColor[i] * color * 0.6 * smoothstep(i == 0 ? -0.2 : 0.15, 1.0, dot(N, uLuzDir[i]));
     gl_FragColor = vec4(luz, 1.0);
     #include <tonemapping_fragment>

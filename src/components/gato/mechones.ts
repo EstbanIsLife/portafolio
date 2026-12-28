@@ -58,6 +58,7 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform vec3 uLuzDir[3];
   uniform vec3 uLuzColor[3];
+  uniform float uAmbiente;
   varying vec3 vTinte;
   varying vec3 vFibra;
   varying vec3 vMira;
@@ -71,7 +72,7 @@ const fragmentShader = /* glsl */ `
     vec3 T = normalize(vFibra);
     vec3 V = normalize(vMira);
     vec3 N = normalize(vPiel);
-    vec3 luz = vTinte * vec3(0.23, 0.2, 0.22) * (0.6 + 0.4 * N.y);
+    vec3 luz = vTinte * vec3(0.23, 0.2, 0.22) * (0.6 + 0.4 * N.y) * uAmbiente;
     for (int i = 0; i < 3; i++) {
       vec3 L = uLuzDir[i];
       float TL = dot(T, L);

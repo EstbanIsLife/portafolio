@@ -7,6 +7,8 @@ import { glslSombra } from "./sombra";
  * mechones que se peinan y reciben la luz como fibras (Kajiya-Kay).
  */
 export const LUCES = {
+  /** Luz del ambiente: 0 = a oscuras, solo brillan los ojos (ver noche.ts). */
+  uAmbiente: { value: 1 },
   uLuzDir: {
     value: [
       new THREE.Vector3(-2.2, 3.2, 4).normalize(),
@@ -217,6 +219,7 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform vec3 uLuzDir[3];
   uniform vec3 uLuzColor[3];
+  uniform float uAmbiente;
   uniform float uCapas;
   varying vec3 vRejilla;
   varying float vMechon;
@@ -294,6 +297,7 @@ const fragmentShader = /* glsl */ `
     vec3 luz = color * vec3(0.23, 0.2, 0.22) * (0.6 + 0.4 * N.y);
     // El piso y la pared rojos devuelven algo de luz por debajo
     luz += color * vec3(0.09, 0.012, 0.009) * (0.5 - 0.5 * N.y) * vSombra;
+    luz *= uAmbiente;
     float borde = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.5);
     for (int i = 0; i < 3; i++) {
       vec3 L = uLuzDir[i];
@@ -580,11 +584,12 @@ export function ponerPelo(
       vertexShader,
       // Color de pelo en sombra: por un hueco nunca se asoma el negro
       fragmentShader: /* glsl */ `
+        uniform float uAmbiente;
         varying float vMancha;
         varying float vSombra;
         void main() {
           vec3 color = mix(vec3(0.5, 0.47, 0.45), vec3(0.42, 0.25, 0.12), vMancha);
-          gl_FragColor = vec4(color * mix(0.4, 1.0, vSombra), 1.0);
+          gl_FragColor = vec4(color * mix(0.4, 1.0, vSombra) * uAmbiente, 1.0);
         }
       `,
       defines: { ...material.defines, SILUETA: "" },

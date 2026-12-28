@@ -67,6 +67,8 @@ const dibujarCabeza: Dibujo = ({ x, y, z }, n) => {
 };
 const OJO = new THREE.Vector2(0.122, 0.26);
 
+const COLORES = LUCES.uLuzColor.value.map((c) => c.clone());
+
 /** `rojas`: fuerza de las luces de contorno. */
 export function iluminar(escena: THREE.Scene, rojas = 1) {
   // Solo para nariz, párpados y bigotes: el pelo y los ojos calculan su propia luz.
@@ -76,18 +78,32 @@ export function iluminar(escena: THREE.Scene, rojas = 1) {
     escena.add(l);
     return l;
   };
-  escena.add(new THREE.HemisphereLight(0xffffff, 0x330000, 0.5));
+  const cielo = new THREE.HemisphereLight(0xffffff, 0x330000, 0.5);
+  escena.add(cielo);
   const principal = luz(0xfff0ea, 2.2, -2.2, 3.2, 4);
-  luz(0xff1a0c, 5 * rojas, 3.4, 2.2, -1.6);
-  luz(0xff1a0c, 4 * rojas, -3.4, 2.4, -1.8);
+  const contorno = [
+    luz(0xff1a0c, 5 * rojas, 3.4, 2.2, -1.6),
+    luz(0xff1a0c, 4 * rojas, -3.4, 2.4, -1.8),
+  ];
+  const plenas = [cielo, principal, ...contorno].map((l) => l.intensity);
   const direccion = LUCES.uLuzDir.value[0];
   const mover = (x: number, y: number) => {
     principal.position.set(-3 + x * 1.8, 4.1 - y * 0.8, 3.2);
     direccion.copy(principal.position).normalize();
   };
   mover(0, 0);
+  /** Baja las luces rojas de contorno y el resto (0..1). */
+  const atenuar = (roja: number, blanca: number) => {
+    [cielo, principal, ...contorno].forEach((l, i) => {
+      l.intensity = plenas[i] * (i < 2 ? blanca : roja);
+    });
+    LUCES.uLuzColor.value.forEach((c, i) => {
+      c.copy(COLORES[i]).multiplyScalar(i ? roja : blanca);
+    });
+    LUCES.uAmbiente.value = blanca;
+  };
   /** Dirección de la luz principal, y cómo correrla (-1..1). */
-  return { direccion, mover };
+  return { direccion, mover, atenuar };
 }
 
 /** Hasta tres luces cercanas que tiñen el pelo. */
@@ -216,8 +232,8 @@ export function vestirGato(
     parpadear() {
       parpadeo = performance.now();
     },
-    /** Mirada (-1..1 desde la cabeza), respiración y parpadeo. */
-    animar(ahora: number, dt: number, mira: { x: number; y: number }, rumbo = 0, correr = 0) {
+    /** Mirada (-1..1 desde la cabeza), respiración y parpadeo. `parpados`: cierre mínimo. */
+    animar(ahora: number, dt: number, mira: { x: number; y: number }, rumbo = 0, correr = 0, parpados = 0) {
       const t = ahora / 1000;
       // Los ojos llegan primero y la cabeza los sigue.
       uTiempo.value = t % 1000;
@@ -246,7 +262,7 @@ export function vestirGato(
       }
       const cierre = ahora > parpadeo ? Math.sin(((ahora - parpadeo) / 230) * Math.PI) : 0;
       ojos.forEach((o) => {
-        o.cerrar(Math.max(0, cierre));
+        o.cerrar(Math.max(parpados, cierre));
         o.dilatar(pupila);
       });
     },

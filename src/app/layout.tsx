@@ -50,6 +50,8 @@ export default function RootLayout({
     <html
       lang="es"
       data-scroll-behavior="smooth"
+      // La entrada a oscuras marca <html> antes de que llegue React
+      suppressHydrationWarning
       className={`${hanken.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">

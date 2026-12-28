@@ -96,6 +96,56 @@ body {
   pointer-events: none;
 }
 
+/* ===== ENTRADA A OSCURAS (components/gato/noche.ts) =====
+   El velo va sobre la página y debajo del gato; la luz lo abre desde él */
+html[data-noche] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--luz-x, 50%) var(--luz-y, 50%),
+    transparent calc(var(--luz-r, 0px) - 60vmax),
+    #000 var(--luz-r, 0px)
+  );
+}
+/* Mientras se arma el gato, donde va a estar respira un resplandor */
+html[data-noche] body::after {
+  content: "";
+  position: fixed;
+  z-index: 31;
+  left: 50%;
+  top: 24svh;
+  width: 90vmin;
+  height: 90vmin;
+  margin: -45vmin;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgb(150 14 6 / 0.34), transparent);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+html[data-noche="espera"] body::after {
+  animation: respirar 1.8s ease-in-out infinite alternate;
+}
+@media (min-width: 48rem) and (orientation: landscape) {
+  html[data-noche] body::after {
+    left: 77%;
+    top: 68svh;
+  }
+}
+@keyframes respirar {
+  to {
+    opacity: 1;
+  }
+}
+nav {
+  transition: opacity 0.6s;
+}
+html[data-noche] nav {
+  opacity: 0;
+}
+
 /* El contador del altar acusa cada golpe */
 .salto {
   transform-origin: 0 100%;

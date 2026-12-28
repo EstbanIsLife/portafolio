@@ -8,6 +8,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 import { crearCalidad } from "./gato/calidad";
 import { iluminar, vestirGato } from "./gato/gato";
+import { amanecer, crearNoche, type Noche } from "./gato/noche";
 import { crearPaseo } from "./gato/paseo";
 import { crearSala, crearSombra } from "./gato/sombra";
 import { useNavegar } from "./Transicion";
@@ -48,6 +49,7 @@ export default function Gato3D() {
     try {
       renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     } catch {
+      amanecer();
       const id = setTimeout(() => setFallo(true));
       return () => clearTimeout(id);
     }
@@ -59,7 +61,10 @@ export default function Gato3D() {
     lienzo.setAttribute("aria-hidden", "true");
     document.body.appendChild(lienzo);
     // Se dibuja más grande y se reduce: los pelos finos quedan suaves.
-    const calidad = crearCalidad(renderer, () => setFallo(true));
+    const calidad = crearCalidad(renderer, () => {
+      amanecer();
+      setFallo(true);
+    });
 
     const escena = new THREE.Scene();
     const camara = new THREE.PerspectiveCamera(CAMPO, 1, 0.1, 50);
@@ -83,6 +88,7 @@ export default function Gato3D() {
     const rincones = segmentos.map((s) => s.querySelector<HTMLElement>("[data-gato]"));
 
     let vivo = true;
+    let noche: Noche = null;
     let cuadro = 0;
     /** Sección en la que está el gato. */
     let actual = 0;
@@ -227,7 +233,15 @@ export default function Gato3D() {
         window.addEventListener("resize", alRedimensionar);
         const inicio = dominante();
         // En la portada ya está sentado; si la página abre en otra sección, entra.
-        if (inicio === 0) llegar(0, false);
+        if (inicio === 0) {
+          llegar(0, false);
+          noche = crearNoche();
+        } else amanecer();
+        if (noche) {
+          lienzo.style.transition = "none";
+          luz.atenuar(0, 0);
+          sala.uFuerza.value = 0;
+        }
         lienzo.style.opacity = "1";
 
         if (reduce) {
@@ -271,7 +285,9 @@ export default function Gato3D() {
             distraccion = ahora + 1800 + Math.random() * 2600;
           }
 
-          cuerpo.animar(ahora, dt, mira, paseo.rumbo, paseo.correr);
+          if (noche) Object.assign(mira, noche.mira);
+          cuerpo.animar(ahora, dt, mira, paseo.rumbo, paseo.correr, noche?.parpados);
+          if (noche) luz.atenuar(noche.roja, noche.blanca);
           // La lámpara sigue un poco al cursor, y el gato camina dentro de su sombra.
           lampara.x = damp(lampara.x, mira.x, 2, dt);
           lampara.y = damp(lampara.y, mira.y, 2, dt);
@@ -284,6 +300,7 @@ export default function Gato3D() {
             cuerpo.uSentado.value > sala.uFuerza.value ? 5 : 14,
             dt,
           );
+          if (noche) sala.uFuerza.value = noche.roja * (0.35 + 0.65 * noche.blanca);
           pintar();
           calidad.enviar();
         };
@@ -292,8 +309,17 @@ export default function Gato3D() {
         let desde = 0;
         /** Si la sección ya llegó a quedar completa con el gato en ella. */
         let instalado = inicio === 0;
+        let reloj = performance.now();
         const ciclo = () => {
           cuadro = requestAnimationFrame(ciclo);
+          const ahora = performance.now();
+          const r = noche && rincones[0]?.getBoundingClientRect();
+          // La luz sale de donde está el gato
+          if (r && !noche!.avanzar((ahora - reloj) / 1000, r.left + r.width / 2, r.top + r.height / 2)) {
+            noche = null;
+            luz.atenuar(1, 1);
+          }
+          reloj = ahora;
           const i = dominante();
           const falta = desvio(i);
           if (i !== vista) {
@@ -325,11 +351,16 @@ export default function Gato3D() {
         window.addEventListener("pointerdown", alMover, { passive: true });
       },
       undefined,
-      () => vivo && setFallo(true),
+      () => {
+        amanecer();
+        if (vivo) setFallo(true);
+      },
     );
 
     return () => {
       vivo = false;
+      noche?.soltar();
+      luz.atenuar(1, 1);
       cancelAnimationFrame(cuadro);
       observador.disconnect();
       window.removeEventListener("click", alTocar);
