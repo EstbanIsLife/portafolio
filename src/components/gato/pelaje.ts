@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { glslSombra } from "./sombra";
+import type { Tajada } from "./partes";
 import { glslVelo, VELO } from "./velo";
 
 /**
@@ -34,6 +35,7 @@ const vertexShader = /* glsl */ `
   attribute vec3 aRejilla;
   attribute vec4 aTrama; // mechón, raya, contorno oscuro, largo del mechón
   uniform float uCapas;
+  uniform float uDesde; // primera capa de esta tajada (ver partes.ts)
   uniform float uAcostado; // 0 pelo suelto, 1 pegado a la piel como el de la cara
   uniform float uTiempo;
   #ifdef COLA
@@ -111,7 +113,8 @@ const vertexShader = /* glsl */ `
       // De afuera hacia adentro: lo que ya quedó tapado no se vuelve a pintar
       // Más juntas hacia la punta, donde el pelo se acuesta: así no se ve como puntos sueltos
       // La última es la piel, siempre entera: con un redondeo quedaban huecos negros.
-      float h = capa > uCapas - 1.5 ? 0.0 : sqrt(max(0.0, 1.0 - capa / (uCapas - 1.0)));
+      float esta = capa + uDesde;
+      float h = esta > uCapas - 1.5 ? 0.0 : sqrt(max(0.0, 1.0 - esta / (uCapas - 1.0)));
     #endif
     float sombra = aPelo.w;
     float tupido = aPelo.x;
@@ -661,6 +664,7 @@ export function ponerPelo(
       ...LUCES,
       uTiempo,
       uCapas: { value: capas },
+      uDesde: { value: 0 },
       uAcostado: { value: 0 },
       ...propios,
     },
@@ -733,6 +737,33 @@ export function ponerPelo(
       g.setDrawRange(0, cuantos);
       contorno.setDrawRange(0, cuantos);
       sueltas?.gajos.forEach((q) => (q.malla.visible = q.nacen.some((i) => visto[i])));
+    },
+    /** Lo reparte en tajadas parecidas: las capas de a trozos y las hebras por gajos. */
+    tajadas(deCapas: number, deHebras: number): Tajada[] {
+      // La malla lleva colgadas las hebras y el fondo: las capas se mandan en su propia malla
+      const trozos = Array.from({ length: deCapas }, (_, i) => {
+        const trozo = i ? new THREE.Mesh(g, material) : malla;
+        if (i) {
+          trozo.frustumCulled = false;
+          malla.add(trozo);
+        }
+        const preparar = () => {
+          const total = material.uniforms.uCapas.value;
+          const desde = Math.round((total * i) / deCapas);
+          material.uniforms.uDesde.value = desde;
+          g.instanceCount = Math.round((total * (i + 1)) / deCapas) - desde;
+        };
+        return { mallas: i ? [trozo] : [trozo, fondo], preparar };
+      });
+      const mazos = Array.from({ length: deHebras }, () => ({ mallas: [] as THREE.Mesh[], total: 0 }));
+      [...(sueltas?.gajos ?? [])]
+        .sort((a, b) => b.total - a.total)
+        .forEach((q) => {
+          const mazo = mazos.reduce((a, b) => (b.total < a.total ? b : a));
+          mazo.mallas.push(q.malla);
+          mazo.total += q.total;
+        });
+      return [...trozos, ...mazos];
     },
     /** Cuántos de los pelos sueltos y de las capas de abajo se dibujan (0..1). */
     poblar(fraccion: number, deCapas = 1) {

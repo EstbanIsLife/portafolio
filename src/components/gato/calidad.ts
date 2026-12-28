@@ -5,6 +5,8 @@ import * as THREE from "three";
 const ESCALAS = [3, 2.5, 2, 2, 2, 1.5];
 const PELOS = [1, 1, 1, 0.75, 0.6, 0.4];
 const ULTIMO = 4;
+/** En pantallas normales se dibuja un poco más grande: los pelos finos quedan más suaves. */
+const MINIMA = 1.25;
 const RESCATE = 5;
 /** Píxeles que puede tener el lienzo: más grande, agota la memoria de video. */
 const MAXIMO = 3.4e6;
@@ -29,7 +31,9 @@ export function crearCalidad(renderer: THREE.WebGLRenderer, alFallar: () => void
   const nitidez = () => {
     const { x, y } = renderer.getSize(medida);
     const cabe = Math.sqrt(MAXIMO / Math.max(1, x * y));
-    renderer.setPixelRatio(Math.min(ESCALAS[nivel], cabe));
+    // Más detalle del que muestra la pantalla no se ve, y cuesta igual
+    const pantalla = Math.max(MINIMA, window.devicePixelRatio);
+    renderer.setPixelRatio(Math.min(ESCALAS[nivel], cabe, pantalla));
   };
   const alPerder = () => {
     nivel = RESCATE;
@@ -55,7 +59,7 @@ export function crearCalidad(renderer: THREE.WebGLRenderer, alFallar: () => void
      * Si cabe otro cuadro. Mandarle más de los que alcanza a dibujar los acumula
      * hasta que el controlador se reinicia y el gato desaparece.
      */
-    lista(enCamino = EN_CAMINO) {
+    lista() {
       const ahora = performance.now();
       while (marcas.length) {
         const { marca, cuando } = marcas[0];
@@ -64,7 +68,7 @@ export function crearCalidad(renderer: THREE.WebGLRenderer, alFallar: () => void
         gl.deleteSync(marca);
         marcas.shift();
       }
-      return marcas.length < enCamino;
+      return marcas.length < EN_CAMINO;
     },
     /** Se llama después de mandar un cuadro. */
     enviar() {

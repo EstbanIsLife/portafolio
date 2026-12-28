@@ -246,6 +246,18 @@ export function vestirGato(
     cola,
     /** Deja para dibujar solo el pelaje que ve la cámara. Sin llamarla se dibuja entero. */
     visible,
+    /** El pelaje en tajadas para dibujarlo de a poco (ver partes.ts). */
+    tajadas: () => {
+      const [torso, rabo, testa] = pelos;
+      // Parejas: cada una tarda más o menos lo mismo
+      const [capas, hebras] = testa.tajadas(1, 1);
+      const cola = rabo.tajadas(1, 1);
+      return [
+        ...torso.tajadas(3, 3),
+        capas,
+        { mallas: [...hebras.mallas, ...cola.flatMap((t) => t.mallas)], preparar: cola[0].preparar },
+      ];
+    },
     /** Pelos sueltos, uno por uno, y capas de abajo: 1 = todos. */
     poblar: (fraccion: number, capas = 1) => pelos.forEach((p) => p.poblar(fraccion, capas)),
     parpadear() {

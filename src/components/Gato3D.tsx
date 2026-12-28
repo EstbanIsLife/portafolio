@@ -10,6 +10,7 @@ import { crearCalidad } from "./gato/calidad";
 import { iluminar, vestirGato } from "./gato/gato";
 import { amanecer, crearNoche, type Noche } from "./gato/noche";
 import { adelantar } from "./gato/muestra";
+import { crearPartes } from "./gato/partes";
 import { crearPaseo } from "./gato/paseo";
 import { crearSala, crearSombra } from "./gato/sombra";
 import { crearVelo, VELO } from "./gato/velo";
@@ -27,6 +28,9 @@ const LARGO_GATO = 1.5;
 const SE_VA = 0.08;
 /** Milisegundos que manda una sección antes de que entre: si solo va de paso, no se asoma. */
 const ESPERA = 130;
+/** Milisegundos por cuadro que se le aceptan a la página: sentado manda ella; andando, el gato. */
+const FLUIDA = 24;
+const FLUIDA_ANDANDO = 38;
 /** Mientras se desplaza la página, el gato sentado cede la tarjeta gráfica: ms entre cuadros. */
 const CEDE = 160;
 /** Milisegundos sin moverse para dar por terminado el desplazamiento. */
@@ -60,7 +64,7 @@ export default function Gato3D() {
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false });
     } catch {
       amanecer();
       const id = setTimeout(() => setFallo(true));
@@ -94,11 +98,16 @@ export default function Gato3D() {
     escena.add(sala.grupo);
     const foco = new THREE.Vector3(0, 1.05, 0);
     let recortar = () => {};
-    const pintar = () => {
+    const partes = crearPartes(renderer, escena, camara);
+    /** Lo que se hace una vez por gato, antes de dibujar sus tajadas. */
+    const preparar = () => {
       recortar();
       sombra.pintar(luz.direccion, foco);
       renderer.getDrawingBufferSize(VELO.uLienzo.value);
-      renderer.render(escena, camara);
+    };
+    const pintar = () => {
+      preparar();
+      partes.completo();
     };
     const velo = crearVelo();
     const segmentos = [...document.querySelectorAll<HTMLElement>("[data-segmento]")];
@@ -133,6 +142,7 @@ export default function Gato3D() {
       renderer.setSize(ancho, alto);
       calidad.nitidez();
       velo.medir(ancho, alto);
+      partes.reiniciar();
       camara.aspect = w / h;
       camara.position.set(CENTRO.x, CENTRO.y + 0.35, distancia);
       camara.lookAt(CENTRO);
@@ -241,6 +251,7 @@ export default function Gato3D() {
         await renderer.compileAsync(escena, camara);
         if (!vivo) return;
         const paseo = crearPaseo({ gato, ...cuerpo });
+        partes.repartir(cuerpo.tajadas());
         recortar = () => cuerpo.visible(camara, paseo.estado === "quieto");
         let toques = 0;
         let ultimoToque = 0;
@@ -317,7 +328,7 @@ export default function Gato3D() {
         let poblado = 1;
         let frondoso = 1;
         let sentadoDesde = 0;
-        const dibujar = () => {
+        const mover = () => {
           const ahora = performance.now();
           // Al ceder el turno va lento a propósito: eso no cuenta para la calidad
           if (!desplazando(ahora)) calidad.medir(ahora - antes);
@@ -370,8 +381,7 @@ export default function Gato3D() {
             velo.avanzar(Math.min(dt, 0.05), ahora / 1000);
           }
           [dedo.antesX, dedo.antesY] = [dedo.x, dedo.y];
-          pintar();
-          calidad.enviar();
+          preparar();
         };
 
         let vista = -1;
@@ -388,6 +398,7 @@ export default function Gato3D() {
             noche = null;
             luz.atenuar(1, 1);
           }
+          const cuadroPrevio = reloj;
           reloj = ahora;
           const i = dominante();
           const falta = desvio(i);
@@ -414,7 +425,15 @@ export default function Gato3D() {
           if (visible) {
             const cede = desplazando(ahora);
             const toca = !cede || paseo.estado !== "quieto" || ahora - antes > CEDE;
-            if (toca && calidad.lista(cede ? 1 : undefined)) dibujar();
+            if (!partes.nuevo || toca) {
+              const limite = paseo.estado === "quieto" ? FLUIDA : FLUIDA_ANDANDO;
+              const van = partes.turno(ahora - cuadroPrevio, limite);
+              if (van && calidad.lista()) {
+                if (partes.nuevo) mover();
+                partes.avanzar(van);
+                calidad.enviar();
+              }
+            }
           } else antes = performance.now();
         };
         ciclo();
@@ -458,6 +477,7 @@ export default function Gato3D() {
           (o.material as THREE.Material).dispose();
         }
       });
+      partes.soltar();
       sombra.soltar();
       velo.soltar();
       calidad.soltar();
