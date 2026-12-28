@@ -20,11 +20,11 @@ const proyectos: Proyecto[] = [
   },
   {
     nombre: "Metroidvania",
-    desc: "Juego 2D con jefes, bloqueos y esquives. En desarrollo.",
+    desc: "Juego 2.5D de un gato ninja contra jefes. En desarrollo.",
     hecho: "Godot · GDScript",
     imagen: "/proyectos/metroidvania.webp",
     video: "/proyectos/metroidvania.mp4",
-    alt: "Pelea contra el jefe El Artillero frente a un templo de noche",
+    alt: "El gato ninja pelea contra el Guardián del Claro en un bosque con neblina",
   },
   {
     nombre: "EnerFondo",
