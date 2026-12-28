@@ -33,13 +33,11 @@ export const metadata: Metadata = {
     siteName: "Esteban Huertas — Portafolio",
     locale: "es_ES",
     type: "website",
-    images: [{ url: "/Foto_Perfil.jpg", width: 400, height: 400, alt: "Jaime Esteban Huertas" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "Esteban Huertas | Desarrollador",
     description: "Portafolio de Jaime Esteban Huertas Leguizamo.",
-    images: ["/Foto_Perfil.jpg"],
   },
 };
 
