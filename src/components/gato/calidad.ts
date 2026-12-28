@@ -1,0 +1,95 @@
+import * as THREE from "three";
+
+// De mejor a peor. Primero cede la nitidez; el pelaje casi no se toca, para que no
+// se vea adelgazar. El último nivel es solo para cuando la tarjeta gráfica se cayó.
+const ESCALAS = [3, 2.5, 2, 2, 2, 1.5];
+const PELOS = [1, 1, 1, 0.75, 0.6, 0.4];
+const ULTIMO = 4;
+const RESCATE = 5;
+/** Píxeles que puede tener el lienzo: más grande, agota la memoria de video. */
+const MAXIMO = 3.4e6;
+/** Cuadros que puede tener pendientes la tarjeta gráfica. */
+const EN_CAMINO = 3;
+/** Lo que se espera a que vuelva la tarjeta gráfica antes de rendirse. */
+const PACIENCIA = 5000;
+
+/** Cuida que el dibujo quepa en el equipo, y que el gato vuelva si se pierde WebGL. */
+export function crearCalidad(renderer: THREE.WebGLRenderer, alFallar: () => void) {
+  const medida = new THREE.Vector2();
+  const lienzo = renderer.domElement;
+  const desde = performance.now() + 2500;
+  let nivel = 0;
+  let cuadros = 0;
+  let acumulado = 0;
+  let espera: ReturnType<typeof setTimeout>;
+  // Una marca por cuadro mandado; la tarjeta gráfica la levanta al terminarlo.
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  let marcas: { marca: WebGLSync; cuando: number }[] = [];
+
+  const nitidez = () => {
+    const { x, y } = renderer.getSize(medida);
+    const cabe = Math.sqrt(MAXIMO / Math.max(1, x * y));
+    renderer.setPixelRatio(Math.min(ESCALAS[nivel], cabe));
+  };
+  const alPerder = () => {
+    nivel = RESCATE;
+    marcas = [];
+    clearTimeout(espera);
+    espera = setTimeout(alFallar, PACIENCIA);
+  };
+  const alVolver = () => {
+    clearTimeout(espera);
+    nitidez();
+  };
+  lienzo.addEventListener("webglcontextlost", alPerder);
+  lienzo.addEventListener("webglcontextrestored", alVolver);
+
+  return {
+    /** Ajusta la resolución al tamaño del lienzo. */
+    nitidez,
+    /** Parte de los pelos sueltos que conviene dibujar. */
+    get pelos() {
+      return PELOS[nivel];
+    },
+    /**
+     * Si cabe otro cuadro. Mandarle más de los que alcanza a dibujar los acumula
+     * hasta que el controlador se reinicia y el gato desaparece.
+     */
+    lista() {
+      const ahora = performance.now();
+      while (marcas.length) {
+        const { marca, cuando } = marcas[0];
+        const termino = gl.getSyncParameter(marca, gl.SYNC_STATUS) === gl.SIGNALED;
+        if (!termino && ahora - cuando < 1000) break;
+        gl.deleteSync(marca);
+        marcas.shift();
+      }
+      return marcas.length < EN_CAMINO;
+    },
+    /** Se llama después de mandar un cuadro. */
+    enviar() {
+      const marca = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (marca) marcas.push({ marca, cuando: performance.now() });
+      gl.flush();
+    },
+    /** Anota lo que tardó un cuadro. Devuelve true si cambió la calidad. */
+    medir(ms: number) {
+      // Mientras la página termina de cargar todo va lento: no cuenta.
+      if (ms > 250 || nivel >= ULTIMO || performance.now() < desde) return false;
+      acumulado += ms;
+      if (++cuadros < 45 && acumulado < 1200) return false;
+      const promedio = acumulado / cuadros;
+      cuadros = acumulado = 0;
+      // Solo cede por debajo de unos 20 cuadros por segundo; muy lento, baja de a dos
+      if (promedio < 50) return false;
+      nivel = Math.min(ULTIMO, nivel + (promedio > 80 ? 2 : 1));
+      nitidez();
+      return true;
+    },
+    soltar() {
+      clearTimeout(espera);
+      lienzo.removeEventListener("webglcontextlost", alPerder);
+      lienzo.removeEventListener("webglcontextrestored", alVolver);
+    },
+  };
+}

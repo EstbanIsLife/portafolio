@@ -61,6 +61,7 @@ const vertexShader = /* glsl */ `
     attribute vec2 aHebra; // lado, avance
     attribute vec4 aAzar;
     uniform float uAlto; // del lienzo, en píxeles
+    uniform float uGrosor;
     varying float vLado;
     varying float vRadio;
     varying float vPelo;
@@ -105,7 +106,8 @@ const vertexShader = /* glsl */ `
     #else
       // De afuera hacia adentro: lo que ya quedó tapado no se vuelve a pintar
       // Más juntas hacia la punta, donde el pelo se acuesta: así no se ve como puntos sueltos
-      float h = sqrt(1.0 - capa / (uCapas - 1.0));
+      // La última es la piel, siempre entera: con un redondeo quedaban huecos negros.
+      float h = capa > uCapas - 1.5 ? 0.0 : sqrt(max(0.0, 1.0 - capa / (uCapas - 1.0)));
     #endif
     float sombra = aPelo.w;
     float tupido = aPelo.x;
@@ -202,7 +204,7 @@ const vertexShader = /* glsl */ `
     #ifdef HEBRA
       vec3 rumbo = normalize(giro * (norma * (0.88 - 0.8 * h) * (1.0 - 0.5 * uAcostado) + peine * h * (2.1 + 1.5 * uAcostado)));
       float pixel = -(viewMatrix * mundo).z * 2.0 / (projectionMatrix[1][1] * uAlto);
-      vRadio = mix(0.0009, 0.0019, aAzar.z) * (1.0 - 0.85 * h * h) / pixel;
+      vRadio = uGrosor * mix(0.0009, 0.0019, aAzar.z) * (1.0 - 0.85 * h * h) / pixel;
       float medio = max(vRadio, 0.5) + 0.5;
       vLado = aHebra.x * medio;
       vPelo = aAzar.w;
@@ -278,7 +280,7 @@ const fragmentShader = /* glsl */ `
     naranja *= mix(vec3(1.0), vec3(0.5, 0.32, 0.2), vRaya * (0.78 + 0.22 * pelo));
     blanco *= 0.93 + 0.09 * suerte.x;
     // Entre mechón y mechón hay hondura
-    blanco *= mix(vec3(0.7, 0.66, 0.64), vec3(1.03), smoothstep(0.2, 0.65, vMechon));
+    blanco *= mix(vec3(0.8, 0.77, 0.75), vec3(1.03), smoothstep(0.2, 0.65, vMechon));
     naranja *= mix(0.74, 1.05, smoothstep(0.2, 0.65, vMechon));
     // El borde de la mancha se mezcla pelo a pelo, sin línea recortada.
     float mancha = smoothstep(0.42, 0.62, vMancha + (vMechon - 0.5) * 0.3 + (pelo - 0.5) * 0.14);
@@ -286,7 +288,7 @@ const fragmentShader = /* glsl */ `
     color = mix(color, vec3(0.9, 0.46, 0.38), vPiel);
     color = mix(color, vec3(0.13, 0.06, 0.045), vContorno);
     // Entre las raíces casi no entra luz
-    float raiz = mix(1.0, mix(0.3, 1.12, vAltura), clamp(vLargo * 4.0, 0.0, 1.0));
+    float raiz = mix(1.0, mix(0.42, 1.12, vAltura), clamp(vLargo * 4.0, 0.0, 1.0));
     float sombra = raiz * mix(0.4, 1.0, vSombra);
 
     vec3 luz = color * vec3(0.23, 0.2, 0.22) * (0.6 + 0.4 * N.y);
@@ -496,7 +498,7 @@ function crearHebras(g: THREE.InstancedBufferGeometry, pelo: THREE.ShaderMateria
     ...OPACO,
     side: THREE.DoubleSide,
     defines: { ...pelo.defines, HEBRA: "" },
-    uniforms: { ...pelo.uniforms, uAlto },
+    uniforms: { ...pelo.uniforms, uAlto, uGrosor: { value: 1 } },
   });
   const malla = new THREE.Mesh(cinta, material);
   malla.frustumCulled = false;
@@ -576,7 +578,15 @@ export function ponerPelo(
     contorno,
     new THREE.ShaderMaterial({
       vertexShader,
-      fragmentShader: "void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }",
+      // Color de pelo en sombra: por un hueco nunca se asoma el negro
+      fragmentShader: /* glsl */ `
+        varying float vMancha;
+        varying float vSombra;
+        void main() {
+          vec3 color = mix(vec3(0.5, 0.47, 0.45), vec3(0.42, 0.25, 0.12), vMancha);
+          gl_FragColor = vec4(color * mix(0.4, 1.0, vSombra), 1.0);
+        }
+      `,
       defines: { ...material.defines, SILUETA: "" },
       uniforms: material.uniforms,
       blending: THREE.NoBlending,
@@ -593,15 +603,12 @@ export function ponerPelo(
   return {
     malla,
     silueta,
-    /** Cambia la densidad: 1 = todas las capas. */
-    densidad(fraccion: number) {
-      const n = Math.round(capas * fraccion);
-      g.instanceCount = n;
-      material.uniforms.uCapas.value = n;
-    },
     /** Cuántos de los pelos sueltos se dibujan (0..1). */
     poblar(fraccion: number) {
-      if (sueltas) sueltas.geometry.instanceCount = Math.round(hebras * fraccion);
+      if (!sueltas) return;
+      sueltas.geometry.instanceCount = Math.round(hebras * fraccion);
+      // Si son menos, cada uno es más grueso: el pelaje cubre lo mismo
+      sueltas.material.uniforms.uGrosor.value = 1 / Math.sqrt(fraccion);
     },
   };
 }

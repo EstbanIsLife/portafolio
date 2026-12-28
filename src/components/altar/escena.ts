@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { crearCalidad } from "../gato/calidad";
 import { crearPuntos, iluminar, vestirGato } from "../gato/gato";
 import { crearPaseo } from "../gato/paseo";
 import { crearSala, crearSombra } from "../gato/sombra";
@@ -30,7 +31,7 @@ type Opciones = {
 /** El gato sobre su altar. Lanza un error si no hay WebGL. */
 export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opciones) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-  renderer.setPixelRatio(3);
+  const calidad = crearCalidad(renderer, alFallar);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const lienzo = renderer.domElement;
   lienzo.className =
@@ -85,6 +86,7 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
     const tan = Math.tan(THREE.MathUtils.degToRad(CAMPO / 2));
     const distancia = Math.max(ALTO, (ANCHO * h) / w) / 2 / tan + 0.6;
     renderer.setSize(w, h);
+    calidad.nitidez();
     camara.aspect = w / h;
     camara.position.set(0, CENTRO.y + distancia * 0.17, distancia);
     camara.lookAt(CENTRO);
@@ -167,24 +169,6 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
       const mira = { x: 0, y: 0 };
       const lampara = { x: 0 };
       let antes = performance.now();
-      let cuadros = 0;
-      let acumulado = 0;
-      let nivel = 0;
-      const medirDesde = antes + 1500;
-      const medirRitmo = (ms: number) => {
-        if (ms > 250 || nivel >= 4 || antes < medirDesde) return;
-        acumulado += ms;
-        if (++cuadros < 45 && acumulado < 1200) return;
-        const promedio = acumulado / cuadros;
-        cuadros = acumulado = 0;
-        if (promedio < 45) return;
-        nivel = Math.min(4, nivel + (promedio > 80 ? 2 : 1)); // muy lento: baja de a dos
-        renderer.setPixelRatio([3, 3, 2.5, 2, 1.5][nivel]);
-        cuerpo.densidad([1, 1, 0.85, 0.7, 0.55][nivel]);
-        cuerpo.poblar([1, 0.7, 0.5, 0.35, 0.2][nivel]);
-        encuadrar();
-      };
-
       const avanzar = (dt: number, ahora: number) => {
         const t = ahora / 1000;
         if (pendiente && !golpeando && muerto < 0 && edadBicho > LLEGADA * 0.8) {
@@ -246,12 +230,15 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
       window.addEventListener("pointermove", alMover, { passive: true });
       const ciclo = () => {
         cuadro = requestAnimationFrame(ciclo);
+        if (!calidad.lista()) return;
         const ahora = performance.now();
-        medirRitmo(ahora - antes);
-        const dt = Math.min(0.05, (ahora - antes) / 1000);
+        if (calidad.medir(ahora - antes)) encuadrar();
+        cuerpo.poblar(calidad.pelos);
+        const dt = Math.min(0.1, (ahora - antes) / 1000);
         antes = ahora;
         avanzar(dt, ahora);
         pintar();
+        calidad.enviar();
       };
       ciclo();
     },
@@ -275,6 +262,7 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
         }
       });
       sombra.soltar();
+      calidad.soltar();
       renderer.dispose();
       renderer.forceContextLoss();
       lienzo.remove();

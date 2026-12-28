@@ -63,12 +63,23 @@ export function crearSombra(
         luz.matrixWorldInverse,
       );
       const propios = objetos.map(({ malla }) => malla.material);
+      // El pelo se dibuja en muchas capas, pero a la sombra le basta una
+      const capas = objetos.map(({ malla }) => {
+        const g = malla.geometry;
+        if (!(g instanceof THREE.InstancedBufferGeometry) || !g.attributes.capa) return 0;
+        const n = g.instanceCount;
+        g.instanceCount = 1;
+        return n;
+      });
       objetos.forEach(({ malla, silueta }) => (malla.material = silueta));
       renderer.setRenderTarget(destino);
       renderer.clear();
       renderer.render(escena, luz);
       renderer.setRenderTarget(null);
-      objetos.forEach(({ malla }, i) => (malla.material = propios[i]));
+      objetos.forEach(({ malla }, i) => {
+        malla.material = propios[i];
+        if (capas[i]) (malla.geometry as THREE.InstancedBufferGeometry).instanceCount = capas[i];
+      });
     },
     soltar() {
       destino.depthTexture?.dispose();

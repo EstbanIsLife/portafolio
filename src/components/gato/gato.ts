@@ -211,8 +211,6 @@ export function vestirGato(
     uSentado,
     esqueleto,
     cola,
-    /** 1 = todas las capas de pelo. */
-    densidad: (fraccion: number) => pelos.forEach((p) => p.densidad(fraccion)),
     /** Pelos sueltos, uno por uno: 1 = todos. */
     poblar: (fraccion: number) => pelos.forEach((p) => p.poblar(fraccion)),
     parpadear() {

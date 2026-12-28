@@ -6,6 +6,7 @@ import { useReducedMotion } from "motion/react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
+import { crearCalidad } from "./gato/calidad";
 import { iluminar, vestirGato } from "./gato/gato";
 import { crearPaseo } from "./gato/paseo";
 import { crearSala, crearSombra } from "./gato/sombra";
@@ -50,9 +51,6 @@ export default function Gato3D() {
       const id = setTimeout(() => setFallo(true));
       return () => clearTimeout(id);
     }
-    // Se dibuja más grande y se reduce: los pelos finos quedan suaves.
-    let escala = 3;
-    renderer.setPixelRatio(escala);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const lienzo = renderer.domElement;
     // Fijo sobre las secciones (y debajo del menú): así puede cruzar de una a otra.
@@ -60,6 +58,8 @@ export default function Gato3D() {
       "pointer-events-none fixed left-0 top-0 z-40 opacity-0 transition-opacity duration-1000";
     lienzo.setAttribute("aria-hidden", "true");
     document.body.appendChild(lienzo);
+    // Se dibuja más grande y se reduce: los pelos finos quedan suaves.
+    const calidad = crearCalidad(renderer, () => setFallo(true));
 
     const escena = new THREE.Scene();
     const camara = new THREE.PerspectiveCamera(CAMPO, 1, 0.1, 50);
@@ -108,6 +108,7 @@ export default function Gato3D() {
       const ancho = Math.ceil(derecha + margen.x);
       const alto = h + margen.y * 2;
       renderer.setSize(ancho, alto);
+      calidad.nitidez();
       camara.aspect = w / h;
       camara.position.set(CENTRO.x, CENTRO.y + 0.35, distancia);
       camara.lookAt(CENTRO);
@@ -252,40 +253,15 @@ export default function Gato3D() {
         const lampara = { x: 0, y: 0 };
         let antes = performance.now();
         let distraccion = 0;
-        let cuadros = 0;
-        let acumulado = 0;
-        let nivel = 0;
-        let tope = 1;
         let poblado = 1;
-        const medirDesde = antes + 1500;
-
-        // Si el equipo no da abasto, baja la calidad por pasos.
-        const medirRitmo = (ms: number) => {
-          // Mientras la página termina de cargar todo va lento: no cuenta.
-          if (ms > 250 || nivel >= 4 || antes < medirDesde) return;
-          acumulado += ms;
-          if (++cuadros < 45 && acumulado < 1200) return;
-          const promedio = acumulado / cuadros;
-          cuadros = acumulado = 0;
-          // Manda la nitidez: solo cede por debajo de unos 22 cuadros por segundo
-          if (promedio < 45) return;
-          nivel = Math.min(4, nivel + (promedio > 80 ? 2 : 1)); // muy lento: baja de a dos
-          escala = [3, 3, 2.5, 2, 1.5][nivel];
-          const capas = [1, 1, 0.85, 0.7, 0.55][nivel];
-          renderer.setPixelRatio(escala);
-          cuerpo.densidad(capas);
-          // Primero cede en cantidad de pelos y después en nitidez
-          tope = [1, 0.7, 0.5, 0.35, 0.2][nivel];
-        };
-
         const dibujar = () => {
           const ahora = performance.now();
-          medirRitmo(ahora - antes);
-          const dt = Math.min(0.05, (ahora - antes) / 1000);
+          calidad.medir(ahora - antes);
+          const dt = Math.min(0.1, (ahora - antes) / 1000);
           antes = ahora;
           paseo.avanzar(dt);
           // Caminando no se alcanza a ver cada pelo: lleva menos, y al sentarse los recupera.
-          poblado = damp(poblado, tope * (paseo.estado === "quieto" ? 1 : 0.45), 5, dt);
+          poblado = damp(poblado, calidad.pelos * (paseo.estado === "quieto" ? 1 : 0.6), 5, dt);
           cuerpo.poblar(poblado);
 
           // Sin cursor (celular) o tras un rato quieto, mira alrededor.
@@ -309,6 +285,7 @@ export default function Gato3D() {
             dt,
           );
           pintar();
+          calidad.enviar();
         };
 
         let vista = -1;
@@ -339,8 +316,9 @@ export default function Gato3D() {
           const visible =
             paseo.estado !== "fuera" && (paseo.estado !== "quieto" || aLaVista(actual));
           lienzo.style.visibility = visible ? "visible" : "hidden";
-          if (visible) dibujar();
-          else antes = performance.now();
+          if (visible) {
+            if (calidad.lista()) dibujar();
+          } else antes = performance.now();
         };
         ciclo();
         window.addEventListener("pointermove", alMover, { passive: true });
@@ -367,6 +345,7 @@ export default function Gato3D() {
         }
       });
       sombra.soltar();
+      calidad.soltar();
       renderer.dispose();
       renderer.forceContextLoss();
       lienzo.remove();
