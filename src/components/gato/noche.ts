@@ -1,17 +1,15 @@
 /**
- * La primera vez, la página abre a oscuras: solo se ven los ojos del gato, titila la
+ * Cada vez que se abre la página, empieza a oscuras: solo se ven los ojos del gato, titila la
  * luz roja y después se enciende todo. Lo oscuro es un velo de CSS (globals.css) que
  * se pone antes de pintar la página, con el atributo `data-noche` de <html>.
  */
-const LLAVE = "entrada";
 /** Si el gato no llega en este tiempo, la página se enciende sin él. */
-const PACIENCIA = 4000;
+const PACIENCIA = 8000;
 
-/** Se escribe en la página para que corra antes de que se pinte. Con ?entrada se repite. */
+/** Se escribe en la página para que corra antes de que se pinte. Al volver desde otra página del sitio no corre. */
 export const guionNoche = `(()=>{try{
 const d=document.documentElement;
 if(matchMedia("(prefers-reduced-motion: reduce)").matches||location.hash)return;
-if(!/[?&]entrada\\b/.test(location.search)&&localStorage.getItem("${LLAVE}"))return;
 d.dataset.noche="espera";
 setTimeout(()=>{if(d.dataset.noche==="espera")delete d.dataset.noche},${PACIENCIA});
 }catch{}})()`;
@@ -72,11 +70,6 @@ export function crearNoche() {
       raiz.style.setProperty("--luz-r", `${tramo(t, ENCIENDE[0], FIN) * 240}vmax`);
       if (t < FIN) return true;
       noche.soltar();
-      try {
-        localStorage.setItem(LLAVE, "1");
-      } catch {
-        // Sin almacenamiento, la entrada sale en cada visita.
-      }
       return false;
     },
     soltar() {
