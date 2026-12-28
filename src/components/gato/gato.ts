@@ -4,6 +4,7 @@ import { crearCola, crearEsqueleto, pesar } from "./esqueleto";
 import { crearMechones } from "./mechones";
 import { LUCES, peinar, ponerPelo, type Dibujo, type Peine } from "./pelaje";
 import type { crearSombra } from "./sombra";
+import { glslVelo, VELO } from "./velo";
 
 const GIRO_MAX = 0.72;
 const INCLINACION_MAX = 0.36;
@@ -185,6 +186,7 @@ export function vestirGato(
   });
   // Granitos de la nariz: la luz se quiebra en cada uno
   cuero.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, VELO);
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vPoro;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPoro = position;");
@@ -193,6 +195,7 @@ export function vestirGato(
         "#include <common>",
         `#include <common>
         varying vec3 vPoro;
+        ${glslVelo}
         vec3 poro(vec3 p) {
           vec3 i = floor(p), cerca = vec3(9.0);
           for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) for (int z = -1; z < 2; z++) {
@@ -208,7 +211,8 @@ export function vestirGato(
         `#include <normal_fragment_maps>
         vec3 grano = poro(vPoro * 330.0);
         normal = normalize(normal - normalize((viewMatrix * vec4(grano, 0.0)).xyz) * dot(grano, grano) * 0.6);
-        diffuseColor.rgb *= 1.0 - 0.5 * dot(grano, grano);`,
+        diffuseColor.rgb *= 1.0 - 0.5 * dot(grano, grano);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.035, 0.08), descubrir(0.0).x);`,
       );
   };
   nariz.material = cuero;

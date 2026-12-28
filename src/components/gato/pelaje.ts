@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { glslSombra } from "./sombra";
+import { glslVelo, VELO } from "./velo";
 
 /**
  * Pelo por capas: la piel se dibuja varias veces, cada una un poco más afuera,
@@ -7,6 +8,7 @@ import { glslSombra } from "./sombra";
  * mechones que se peinan y reciben la luz como fibras (Kajiya-Kay).
  */
 export const LUCES = {
+  ...VELO,
   /** Luz del ambiente: 0 = a oscuras, solo brillan los ojos (ver noche.ts). */
   uAmbiente: { value: 1 },
   uLuzDir: {
@@ -221,6 +223,9 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uLuzColor[3];
   uniform float uAmbiente;
   uniform float uCapas;
+  uniform float uTiempo;
+  uniform sampler3D uGrietas;
+  ${glslVelo}
   varying vec3 vRejilla;
   varying float vMechon;
   varying float vRaya;
@@ -290,6 +295,29 @@ const fragmentShader = /* glsl */ `
     vec3 color = mix(blanco, naranja, mancha);
     color = mix(color, vec3(0.9, 0.46, 0.38), vPiel);
     color = mix(color, vec3(0.13, 0.06, 0.045), vContorno);
+
+    // El ninja que hay debajo: pelo azul casi negro, partido por grietas encendidas
+    vec2 velo = descubrir((pelo - 0.5) * 0.07 + (vMechon - 0.5) * 0.1);
+    vec3 brasa = vec3(0.0);
+    if (velo.x + velo.y > 0.0) {
+      vec3 noche = mix(vec3(0.014, 0.03, 0.085), vec3(0.006, 0.012, 0.036), mancha);
+      noche *= (0.6 + 0.8 * pelo) * mix(1.0, 0.45, vRaya);
+      vec3 q = vRejilla / 76.0;
+      float lejos = texture(uGrietas, q).r;
+      // Unas grietas están más vivas que otras, y la energía las recorre
+      float viva = smoothstep(0.1, 0.65, texture(uGrietas, q * 0.31 + 0.4).r);
+      viva *= 0.72 + 0.28 * sin(uTiempo * 2.6 + q.x * 5.0 + q.y * 7.0);
+      #ifdef COLA
+        viva = 1.4;
+        noche = mix(noche, vec3(0.02, 0.14, 0.5), 0.6);
+      #endif
+      viva *= (1.0 - vContorno) * (1.0 - vPiel) * mix(0.55, 1.0, vAltura);
+      brasa = vec3(0.01, 0.26, 1.5) * smoothstep(0.24, 0.07, lejos) * viva * 1.5;
+      brasa += vec3(0.12, 0.6, 1.0) * smoothstep(0.11, 0.02, lejos) * viva;
+      brasa += vec3(0.0, 0.05, 0.22) * smoothstep(0.8, 0.1, lejos) * viva;
+      brasa = brasa * velo.x + vec3(0.02, 0.4, 1.5) * velo.y * (0.35 + 0.65 * vAltura);
+      color = mix(color, noche, velo.x);
+    }
     // Entre las raíces casi no entra luz
     float raiz = mix(1.0, mix(0.42, 1.12, vAltura), clamp(vLargo * 4.0, 0.0, 1.0));
     float sombra = raiz * mix(0.4, 1.0, vSombra);
@@ -329,7 +357,7 @@ const fragmentShader = /* glsl */ `
       luz += uLuzColor[i] * c;
     }
     luz += color * vPuntos;
-    gl_FragColor = vec4(luz * sombra, cubre);
+    gl_FragColor = vec4(luz * sombra * (1.0 - 0.5 * velo.x) + brasa, cubre);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -449,7 +477,7 @@ function crearHebras(g: THREE.InstancedBufferGeometry, pelo: THREE.ShaderMateria
     area[i] = suma;
   }
   const nombres = Object.keys(g.attributes).filter(
-    (n) => !["capa", "aRejilla", "_largo", "_piel", "_mancha", "_sombra", "_pata"].includes(n),
+    (n) => !["capa", "_largo", "_piel", "_mancha", "_sombra", "_pata"].includes(n),
   );
   const copias = nombres.map((nombre) => {
     const de = g.attributes[nombre];
@@ -585,10 +613,12 @@ export function ponerPelo(
       // Color de pelo en sombra: por un hueco nunca se asoma el negro
       fragmentShader: /* glsl */ `
         uniform float uAmbiente;
+        ${glslVelo}
         varying float vMancha;
         varying float vSombra;
         void main() {
           vec3 color = mix(vec3(0.5, 0.47, 0.45), vec3(0.42, 0.25, 0.12), vMancha);
+          color = mix(color, vec3(0.02, 0.05, 0.13), descubrir(0.0).x);
           gl_FragColor = vec4(color * mix(0.4, 1.0, vSombra) * uAmbiente, 1.0);
         }
       `,

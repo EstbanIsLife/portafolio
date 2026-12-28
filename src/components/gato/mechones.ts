@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { LUCES, ruido } from "./pelaje";
 import { glslSombra } from "./sombra";
+import { glslVelo } from "./velo";
 
 /**
  * Pelos largos sueltos de la cabeza, uno por uno: los de adentro de las orejas
@@ -59,6 +60,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uLuzDir[3];
   uniform vec3 uLuzColor[3];
   uniform float uAmbiente;
+  ${glslVelo}
   varying vec3 vTinte;
   varying vec3 vFibra;
   varying vec3 vMira;
@@ -72,7 +74,8 @@ const fragmentShader = /* glsl */ `
     vec3 T = normalize(vFibra);
     vec3 V = normalize(vMira);
     vec3 N = normalize(vPiel);
-    vec3 luz = vTinte * vec3(0.23, 0.2, 0.22) * (0.6 + 0.4 * N.y) * uAmbiente;
+    vec3 tinte = mix(vTinte, vec3(0.03, 0.07, 0.18), descubrir(0.0).x);
+    vec3 luz = tinte * vec3(0.23, 0.2, 0.22) * (0.6 + 0.4 * N.y) * uAmbiente;
     for (int i = 0; i < 3; i++) {
       vec3 L = uLuzDir[i];
       float TL = dot(T, L);
@@ -81,9 +84,9 @@ const fragmentShader = /* glsl */ `
       float llega = i == 0
         ? smoothstep(-0.3, 0.9, NL) * (1.0 - 0.82 * vTapada)
         : 0.25 * smoothstep(0.12, 1.0, NL);
-      luz += uLuzColor[i] * llega * (vTinte * sqrt(max(0.0, 1.0 - TL * TL)) + pow(sqrt(max(0.0, 1.0 - TH * TH)), 40.0) * 0.04);
+      luz += uLuzColor[i] * llega * (tinte * sqrt(max(0.0, 1.0 - TL * TL)) + pow(sqrt(max(0.0, 1.0 - TH * TH)), 40.0) * 0.04);
     }
-    luz += vTinte * vPuntos;
+    luz += tinte * vPuntos;
     // Nace y termina difuminada, para que se funda con el pelo de abajo
     float cubre = clamp(max(vRadio, 0.5) + 0.5 - abs(vLado), 0.0, 1.0) * min(1.0, vRadio * 2.0);
     cubre *= smoothstep(0.0, 0.45, vAvance) * smoothstep(1.0, 0.5, vAvance);

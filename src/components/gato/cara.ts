@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { LUCES } from "./pelaje";
+import { glslVelo } from "./velo";
 
 const vertexShader = /* glsl */ `
   varying vec3 vLocal;
@@ -27,6 +28,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uLuzDir[3];
   uniform vec3 uLuzColor[3];
   uniform float uAmbiente;
+  ${glslVelo}
   uniform float uPupila;
   varying vec3 vLocal;
   varying vec3 vMiraLocal;
@@ -94,7 +96,12 @@ const fragmentShader = /* glsl */ `
 
     // A oscuras el fondo del ojo devuelve la luz: brilla el iris y la pupila queda negra
     vec3 brillo = vec3(0.16, 0.62, 0.05) * (0.55 + 0.9 * fibras) * smoothstep(0.86, 0.5, r) * (1.0 - pupila);
-    gl_FragColor = vec4(mix(brillo, color, uAmbiente), 1.0);
+    color = mix(brillo, color, uAmbiente);
+    // Los del ninja son amarillos y tienen luz propia
+    vec3 ambar = vec3(1.7, 0.85, 0.05) * (0.45 + 0.9 * fibras) * smoothstep(0.86, 0.5, r) * (1.0 - pupila);
+    ambar += vec3(0.9) * ventana * 0.6;
+    vec2 velo = descubrir(0.0);
+    gl_FragColor = vec4(mix(color, ambar, velo.x) + vec3(0.06, 0.55, 1.5) * velo.y * 0.5, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -105,6 +112,7 @@ const fragmentoParpado = /* glsl */ `
   uniform vec3 uLuzDir[3];
   uniform vec3 uLuzColor[3];
   uniform float uAmbiente;
+  ${glslVelo}
   uniform float uGiro;
   varying vec3 vLocal;
   varying vec3 vNormal2;
@@ -127,6 +135,7 @@ const fragmentoParpado = /* glsl */ `
     // Cerrado del todo se ve la línea de las pestañas, curva y más baja que el centro
     float linea = abs(vCuenca.y + 0.26 - 0.3 * vCuenca.x * vCuenca.x);
     color *= mix(1.0, smoothstep(0.03, 0.12, linea + (hebras - 0.5) * 0.05), smoothstep(0.7, 1.2, uGiro));
+    color = mix(color, color * vec3(0.05, 0.13, 0.45), descubrir(0.0).x);
     vec3 luz = color * vec3(0.23, 0.2, 0.22) * uAmbiente;
     for (int i = 0; i < 3; i++) luz += uLuzColor[i] * color * 0.6 * smoothstep(i == 0 ? -0.2 : 0.15, 1.0, dot(N, uLuzDir[i]));
     gl_FragColor = vec4(luz, 1.0);
