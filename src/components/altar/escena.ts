@@ -5,8 +5,9 @@ import { crearPuntos, iluminar, vestirGato } from "../gato/gato";
 import { crearPaseo } from "../gato/paseo";
 import { crearSala, crearSombra } from "../gato/sombra";
 import { crearEscarabajo } from "./escarabajo";
-import { crearChispas, crearLlamas } from "./fuego";
+import { crearChispas, crearHumo, crearLlamas } from "./fuego";
 import { crearCera, crearPiedra } from "./piedra";
+import { crearVelas } from "./velas";
 import { BLANCO, crearZarpazo } from "./zarpazo";
 
 const CAMPO = 24;
@@ -98,8 +99,21 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
   observador.observe(caja);
 
   const cursor = { x: 0, y: 0, cuando: -Infinity };
+  let fuego: ReturnType<typeof crearVelas> | undefined;
+  const rastro = { x: 0, y: 0, cuando: -Infinity };
+  /** El aire que mueve el cursor o el dedo al pasar junto a las velas. */
+  const airear = (e: PointerEvent, r: DOMRect) => {
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    const toca = e.type === "pointerdown";
+    // Tras una pausa larga no se sabe por dónde pasó: empieza un trazo nuevo
+    const sigue = !toca && e.timeStamp - rastro.cuando < 150;
+    fuego?.soplar([sigue ? rastro.x : x, sigue ? rastro.y : y, x, y], camara, r.width, r.height, toca ? 0.4 : 0);
+    Object.assign(rastro, { x, y, cuando: e.timeStamp });
+  };
   const alMover = (e: PointerEvent) => {
     const r = caja.getBoundingClientRect();
+    airear(e, r);
     const alcance = Math.max(320, window.innerWidth * 0.4);
     const c = THREE.MathUtils.clamp;
     cursor.x = c((e.clientX - r.left - r.width / 2) / alcance, -1, 1);
@@ -155,16 +169,18 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
       altar.traverse((o) => {
         if (o.name.startsWith("Llama")) puntas.push(o.position.clone());
       });
-      const llamas = crearLlamas(puntas);
+      const fuegos = crearVelas(puntas);
+      fuego = fuegos;
+      const llamas = crearLlamas(puntas, fuegos.estado);
       piedra.material = crearPiedra(uBrasa, { ...sombra.uniformes, uBicho });
-      velas.material = crearCera(llamas.uFuria);
+      velas.material = crearCera(llamas.uFuria, fuegos.uVelas);
       sombra.proyecta(piedra);
       sombra.proyecta(velas);
 
       const cuerpo = vestirGato(gato, sombra, puntos, zarpazo.uniformes);
       crearPaseo({ gato, ...cuerpo }).sentar();
       const cuello = cuerpo.cabeza.position.clone();
-      escena.add(gato, altar, llamas.malla);
+      escena.add(gato, altar, llamas.malla, crearHumo(puntas, fuegos.estado));
 
       const mira = { x: 0, y: 0 };
       const lampara = { x: 0 };
@@ -194,15 +210,18 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
         uBrasa.value = damp(uBrasa.value, 0.3 + 0.08 * Math.sin(t * 2.2), 2.4, dt);
         fogonazo.intensity = damp(fogonazo.intensity, 0, 7, dt);
         const titila = Math.sin(t * 9) * 0.1 + Math.sin(t * 23) * 0.06;
-        vela.intensity = 3 * (1 + titila + llamas.uFuria.value * 0.8);
-        vela2.intensity = 2.4 * (1 - titila + llamas.uFuria.value * 0.8);
+        fuegos.avanzar(dt);
+        const izquierda = fuegos.brillo(-1);
+        const derecha = fuegos.brillo(1);
+        vela.intensity = 3 * (1 + titila + llamas.uFuria.value * 0.8) * izquierda;
+        vela2.intensity = 2.4 * (1 - titila + llamas.uFuria.value * 0.8) * derecha;
 
         // Las mismas luces tiñen el pelo del gato
         [vela, vela2, fogonazo].forEach((l, i) => {
           puntos.uPuntoSitio.value[i].copy(l.position);
           puntos.uPuntoColor.value[i].copy(l.color).multiplyScalar(l.intensity * 0.16);
         });
-        sala.uFuerza.value = 0.9 + titila * 0.5 + llamas.uFuria.value * 0.7;
+        sala.uFuerza.value = 0.55 + (0.35 + titila * 0.5) * (izquierda + derecha) * 0.5 + llamas.uFuria.value * 0.7;
         lampara.x = damp(lampara.x, cursor.x, 2, dt);
         luz.mover(lampara.x * 0.7, 0);
 
@@ -228,6 +247,7 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
 
       if (quieto) return;
       window.addEventListener("pointermove", alMover, { passive: true });
+      window.addEventListener("pointerdown", alMover, { passive: true });
       const ciclo = () => {
         cuadro = requestAnimationFrame(ciclo);
         if (!calidad.lista()) return;
@@ -255,6 +275,7 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
       cancelAnimationFrame(cuadro);
       observador.disconnect();
       window.removeEventListener("pointermove", alMover);
+      window.removeEventListener("pointerdown", alMover);
       escena.traverse((o) => {
         if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
           o.geometry.dispose();

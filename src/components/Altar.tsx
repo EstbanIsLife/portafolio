@@ -112,7 +112,7 @@ export default function Altar() {
         ref={caja}
         role="img"
         aria-label="El gato sentado sobre un altar de piedra con velas, vigilando un escarabajo"
-        className="relative min-h-[38svh] md:landscape:col-start-2 md:landscape:row-start-1"
+        className="relative min-h-[38svh] touch-pan-y md:landscape:col-start-2 md:landscape:row-start-1"
       />
       <div className="flex flex-col justify-center md:landscape:row-start-1">
         <h1 className="apoyo text-accent-text">El altar del gato</h1>

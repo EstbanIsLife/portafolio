@@ -70,20 +70,28 @@ export function crearPiedra(uBrasa: { value: number }, sombra: Record<string, { 
   return m;
 }
 
-/** Cera: cerca de la llama la luz la atraviesa. */
-export function crearCera(uFuria: { value: number }) {
+/** Cera: cerca de la llama la luz la atraviesa, y sin llama se apaga con ella. */
+export function crearCera(uFuria: { value: number }, uVelas: { value: THREE.Vector4[] }) {
   const m = new THREE.MeshStandardMaterial({ color: 0xb8a48c, roughness: 0.48 });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uFuria = uFuria;
+    Object.assign(s.uniforms, { uFuria, uVelas });
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float _calor;\nvarying float vCalor;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCalor = _calor;");
+      .replace("#include <common>", `#include <common>\nattribute float _calor;\nvarying float vCalor;\nvarying float vVida;\nuniform vec4 uVelas[${uVelas.value.length}];`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        vCalor = _calor;
+        // Todas las velas son una sola malla: cada punto sigue a la mecha más cercana
+        float menor = 1e9;
+        vVida = 1.0;
+        for (int i = 0; i < ${uVelas.value.length}; i++) {
+          float d = distance(position.xz, uVelas[i].xz);
+          if (d < menor) { menor = d; vVida = uVelas[i].w; }
+        }`);
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uFuria;\nvarying float vCalor;")
+      .replace("#include <common>", "#include <common>\nuniform float uFuria;\nvarying float vCalor;\nvarying float vVida;")
       .replace("#include <color_fragment>", "diffuseColor.rgb *= 0.35 + 0.65 * vCalor;")
       .replace(
         "#include <emissivemap_fragment>",
-        "totalEmissiveRadiance += mix(vec3(0.5, 0.05, 0.01), vec3(1.0, 0.42, 0.14), vCalor) * vCalor * vCalor * (0.85 + uFuria * 0.6);",
+        "totalEmissiveRadiance += mix(vec3(0.5, 0.05, 0.01), vec3(1.0, 0.42, 0.14), vCalor) * vCalor * vCalor * (0.85 + uFuria * 0.6) * vVida;",
       );
   };
   return m;
