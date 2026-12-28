@@ -60,7 +60,7 @@ def sdf_cuerpo(p):
     # dedos
     for cx, cy, giro in ((0.15, -0.26, 0.0), (0.455, -0.32, 0.12)):
         for dx, dy in ((-0.054, -0.062), (-0.019, -0.09), (0.019, -0.09), (0.054, -0.062)):
-            d = une(d, elip(p, (cx + dx + giro * 0.08, cy + dy, 0.052), (0.028, 0.05, 0.045)), 0.03)
+            d = une(d, elip(p, (cx + dx + giro * 0.08, cy + dy, 0.052), (0.031, 0.056, 0.05)), 0.014)
     return np.maximum(d, 0.012 - p[..., 2])
 
 
@@ -92,7 +92,7 @@ def sdf_patas_pie(p):
     d = np.minimum(d, t)
     for cx, cy in ((0.165, -0.46), (0.185, 0.43)):
         for dx, dy in ((-0.054, -0.062), (-0.019, -0.09), (0.019, -0.09), (0.054, -0.062)):
-            d = une(d, elip(p, (cx + dx, cy + dy, 0.052), (0.028, 0.05, 0.045)), 0.03)
+            d = une(d, elip(p, (cx + dx, cy + dy, 0.052), (0.031, 0.056, 0.05)), 0.014)
     return d
 
 
@@ -235,7 +235,7 @@ def todo_pie(p):
     return np.minimum(sdf_pie(p), sdf_cabeza(p + v(0, CUELLO[1] - PIE[1], CUELLO[2] - PIE[2])))
 
 
-cuerpo = objeto("Cuerpo", *mallar(sdf_pie, (-0.5, -0.95, -0.03), (0.5, 0.95, 1.45), PASO), 8500)
+cuerpo = objeto("Cuerpo", *mallar(sdf_pie, (-0.5, -0.95, -0.03), (0.5, 0.95, 1.45), PASO), 18000)
 p = puntos(cuerpo)
 atributo(cuerpo, "_largo", pelo_pie(p))
 atributo(cuerpo, "_piel", np.zeros(len(p), F))
@@ -332,6 +332,10 @@ def amoldar(o, q, sdf, vueltas=160):
     pliegue = np.zeros((len(q), 1))
     pliegue[tri[reves].ravel()] = 1
     fondo = np.maximum(pliegue, vecinos(pliegue) * 0.5)
+    # Menos en medio del pecho: ahí se vería el hueco, y el pelo de alrededor lo cubre.
+    pecho = (np.abs(r[:, 0]) < 0.16) & (r[:, 1] < -0.08) & (r[:, 2] > 0.48) & (r[:, 2] < 0.9)
+    print("PLIEGUES EN EL PECHO", int((fondo[pecho] > 0).sum()), "vertices")
+    fondo[pecho] = 0
     print("PLIEGUES", int(reves.sum()), "caras")
     return r - g * fondo * 0.05, 1 - fondo[:, 0], g
 

@@ -1,19 +1,22 @@
 import * as THREE from "three";
 import { crearBigotes, crearOjo } from "./cara";
 import { crearCola, crearEsqueleto, pesar } from "./esqueleto";
-import { LUCES, peinar, ponerPelo, type Peine } from "./pelaje";
+import { crearMechones } from "./mechones";
+import { LUCES, peinar, ponerPelo, type Dibujo, type Peine } from "./pelaje";
 import type { crearSombra } from "./sombra";
 
 const GIRO_MAX = 0.72;
 const INCLINACION_MAX = 0.36;
 
 const flujo = new THREE.Vector3();
+const haciaOreja = new THREE.Vector3();
 const NARIZ = new THREE.Vector3(0, 0.17, 0.46);
 
 // Hacia dónde crece el pelo en cada zona.
 const peinarCabeza: Peine = (p) => {
   flujo.copy(p).sub(NARIZ).normalize();
-  if (p.y > 0.42) flujo.set(p.x * 1.5, 1, -0.2);
+  // Pasa poco a poco de la frente a la oreja, sin costura
+  flujo.lerp(haciaOreja.set(p.x * 1.5, 1, -0.2).normalize(), THREE.MathUtils.smoothstep(p.y, 0.3, 0.52));
   if (p.y < 0.12) flujo.y -= (0.12 - p.y) * 8;
   return flujo;
 };
@@ -35,6 +38,34 @@ const peinarPie: Peine = (p) =>
         -0.55 + Math.sin(p.z * 17 - p.x * 12) * 0.12,
         p.z > 0.35 ? -0.35 : -1,
       );
+
+const { smoothstep: paso } = THREE.MathUtils;
+/** Lomo y ancas: franjas que bajan por los costados, rotas como en un atigrado real. */
+const dibujarCuerpo: Dibujo = ({ x, y, z }, n) => ({
+  raya: paso(Math.sin(z * 25 + n * 4.5 + Math.abs(x) * 5), 0.1, 0.8) * paso(y + n * 0.3, 0.45, 0.75),
+  minimo: y < 0.1 ? 0.07 : 0.17, // corto en las patas: se marcan los dedos
+});
+/** La frente lleva la "M" de los atigrados y las mejillas dos líneas que salen del ojo. */
+const dibujarCabeza: Dibujo = ({ x, y, z }, n) => {
+  const ax = Math.abs(x);
+  const frente = Math.cos((ax / (1 + (y - 0.34) * 1.5)) * 92 + n * 1.4);
+  const enFrente = paso(y, 0.32, 0.37) * paso(-y, -0.56, -0.46) * paso(-ax, -0.19, -0.15);
+  const mejilla = Math.cos((y - 0.235 + (0.3 - z) * 0.3) * 78 + n * 1.6);
+  const enMejilla = paso(ax, 0.165, 0.205) * paso(y, 0.08, 0.13) * paso(-y, -0.34, -0.28);
+  const nuca = Math.sin(z * 34 + n * 4) * paso(-z, -0.05, 0.05);
+  const ojo = Math.hypot((ax - OJO.x) / 1.32, y - OJO.y);
+  const cerca = paso(z, 0.2, 0.25);
+  return {
+    raya: Math.max(
+      paso(frente, 0.05, 0.6) * enFrente,
+      paso(mejilla, 0.1, 0.65) * enMejilla,
+      paso(nuca, 0.2, 0.8) * 0.8,
+    ),
+    contorno: 0.85 * paso(-ojo, -0.071, -0.06) * cerca,
+    minimo: ojo < 0.085 && cerca ? 0 : 0.22,
+  };
+};
+const OJO = new THREE.Vector2(0.122, 0.26);
 
 /** `rojas`: fuerza de las luces de contorno. */
 export function iluminar(escena: THREE.Scene, rojas = 1) {
@@ -89,32 +120,87 @@ export function vestirGato(
     "aPeinadoSentado",
     peinar(_sentado, _normal_sentado, peinarSentado),
   );
+  const avance = mallaCola.geometry.attributes._avance;
+  /** Anillos en la cola, y la punta oscura. */
+  const dibujarCola: Dibujo = (_, n, i) => ({
+    raya: Math.max(
+      paso(Math.sin(avance.getX(i) * 48 + n * 1.5), 0.1, 0.8) * 0.95,
+      paso(avance.getX(i), 0.88, 0.95),
+    ),
+  });
   const luces = { ...sombra.uniformes, ...puntos };
   const pelos = [
-    ponerPelo(cuerpo, 24, uTiempo, peinarPie, {
-      uHuesos: { value: esqueleto.matrices },
-      uSentado,
-      ...luces,
-      ...zarpa,
-    }),
-    ponerPelo(mallaCola, 22, uTiempo, undefined, {
-      uHuesos: { value: cola.matrices },
-      ...luces,
-    }),
-    ponerPelo(cabeza, 16, uTiempo, peinarCabeza, luces),
+    ponerPelo(
+      cuerpo,
+      24,
+      uTiempo,
+      dibujarCuerpo,
+      peinarPie,
+      { uHuesos: { value: esqueleto.matrices }, uSentado, ...luces, ...zarpa },
+      100000,
+    ),
+    ponerPelo(
+      mallaCola,
+      24,
+      uTiempo,
+      dibujarCola,
+      undefined,
+      { uHuesos: { value: cola.matrices }, ...luces },
+      16000,
+    ),
+    ponerPelo(
+      cabeza,
+      22,
+      uTiempo,
+      dibujarCabeza,
+      peinarCabeza,
+      { uAcostado: { value: 1 }, ...luces },
+      48000,
+    ),
   ];
   pelos.forEach((p) => sombra.proyecta(p.malla, p.silueta));
   const nariz = nodo("Nariz") as THREE.Mesh;
   nariz.geometry.computeVertexNormals();
-  nariz.material = new THREE.MeshPhysicalMaterial({
-    color: 0xb86a5c,
-    roughness: 0.42,
-    clearcoat: 0.5,
-    clearcoatRoughness: 0.35,
+  const cuero = new THREE.MeshPhysicalMaterial({
+    color: 0xc27a70,
+    roughness: 0.62,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.5,
   });
+  // Granitos de la nariz: la luz se quiebra en cada uno
+  cuero.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vPoro;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPoro = position;");
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 vPoro;
+        vec3 poro(vec3 p) {
+          vec3 i = floor(p), cerca = vec3(9.0);
+          for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) for (int z = -1; z < 2; z++) {
+            vec3 c = i + vec3(x, y, z);
+            vec3 d = c + 0.5 + 0.35 * sin(c.yzx * 12.9 + c.zxy * 78.2) - p;
+            if (dot(d, d) < dot(cerca, cerca)) cerca = d;
+          }
+          return cerca;
+        }`,
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+        vec3 grano = poro(vPoro * 330.0);
+        normal = normalize(normal - normalize((viewMatrix * vec4(grano, 0.0)).xyz) * dot(grano, grano) * 0.6);
+        diffuseColor.rgb *= 1.0 - 0.5 * dot(grano, grano);`,
+      );
+  };
+  nariz.material = cuero;
   const ojos = [crearOjo(nodo("OjoL")), crearOjo(nodo("OjoR"))];
   ojos.forEach((o) => o.cerrar(0));
-  cabeza.add(crearBigotes());
+  const bigotes = crearBigotes();
+  bigotes.children.forEach((b) => (b.renderOrder = 2));
+  cabeza.add(bigotes, crearMechones(cabeza.geometry, uTiempo, luces));
 
   const { clamp, damp } = THREE.MathUtils;
   let parpadeo = performance.now() + 2500;
@@ -127,6 +213,8 @@ export function vestirGato(
     cola,
     /** 1 = todas las capas de pelo. */
     densidad: (fraccion: number) => pelos.forEach((p) => p.densidad(fraccion)),
+    /** Pelos sueltos, uno por uno: 1 = todos. */
+    poblar: (fraccion: number) => pelos.forEach((p) => p.poblar(fraccion)),
     parpadear() {
       parpadeo = performance.now();
     },

@@ -28,8 +28,9 @@ const vertexShader = /* glsl */ `
   attribute vec3 _peinado;
   attribute vec4 aPelo; // largo, piel, mancha, sombra
   attribute vec3 aRejilla;
-  attribute vec2 aTrama; // mechón, raya
+  attribute vec4 aTrama; // mechón, raya, contorno oscuro, largo del mechón
   uniform float uCapas;
+  uniform float uAcostado; // 0 pelo suelto, 1 pegado a la piel como el de la cara
   uniform float uTiempo;
   #ifdef COLA
     attribute float _avance;
@@ -55,9 +56,19 @@ const vertexShader = /* glsl */ `
       return vec3(p.x, p.y * cos(a) + p.z * sin(a), p.z * cos(a) - p.y * sin(a));
     }
   #endif
+  #ifdef HEBRA
+    // Un pelo de verdad: una cinta que nace de la piel y mira siempre a la cámara
+    attribute vec2 aHebra; // lado, avance
+    attribute vec4 aAzar;
+    uniform float uAlto; // del lienzo, en píxeles
+    varying float vLado;
+    varying float vRadio;
+    varying float vPelo;
+  #endif
   varying vec3 vRejilla;
   varying float vMechon;
   varying float vRaya;
+  varying float vContorno;
   varying vec3 vNormal2;
   varying vec3 vFibra;
   varying vec3 vMira;
@@ -69,8 +80,17 @@ const vertexShader = /* glsl */ `
   varying float vTapada;
   varying vec3 vPuntos;
   #ifndef SILUETA
-    #define MUESTRAS 4
+    #ifdef HEBRA
+      #define MUESTRAS 1 // son tantas que el borde de la sombra sale suave igual
+    #else
+      #define MUESTRAS 4
+    #endif
     ${glslSombra}
+    #ifdef HEBRA
+      #define GIRO_SOMBRA aAzar.w * 6.28
+    #else
+      #define GIRO_SOMBRA 0.0
+    #endif
     uniform vec3 uLuzDir[3];
     // Luces cercanas: velas y fogonazo
     uniform vec3 uPuntoSitio[3];
@@ -80,8 +100,12 @@ const vertexShader = /* glsl */ `
   void main() {
     #ifdef SILUETA
       float h = 0.45; // para la sombra basta una capa, a medio pelo
+    #elif defined(HEBRA)
+      float h = aHebra.y;
     #else
-      float h = capa / (uCapas - 1.0);
+      // De afuera hacia adentro: lo que ya quedó tapado no se vuelve a pintar
+      // Más juntas hacia la punta, donde el pelo se acuesta: así no se ve como puntos sueltos
+      float h = sqrt(1.0 - capa / (uCapas - 1.0));
     #endif
     float sombra = aPelo.w;
     float tupido = aPelo.x;
@@ -106,6 +130,8 @@ const vertexShader = /* glsl */ `
       norma = normalize(mix(norma, _normal_sentado, uSentado) + 1e-4);
       peine = mix(peine, aPeinadoSentado, uSentado);
       sombra = mix(sombra, _luz_sentado.x, uSentado);
+      // La cabeza le quita luz al cuello
+      sombra *= 1.0 - 0.72 * uSentado * smoothstep(1.22, 1.55, _sentado.y);
       tupido = mix(tupido, _luz_sentado.y, uSentado);
     #endif
     #ifdef ZARPA
@@ -125,9 +151,21 @@ const vertexShader = /* glsl */ `
       float alza = smoothstep(0.1, 1.5, base.y);
       base += vec3(0.0, -0.3, 1.0) * uInclina * alza;
     #endif
+    tupido *= aTrama.w; // unos mechones más largos que otros
+    #ifdef HEBRA
+      // Las que nacen del otro lado no se ven: no se gasta en ellas
+      vec4 raiz = modelMatrix * vec4(base, 1.0);
+      if (dot(mat3(modelMatrix) * norma, normalize(cameraPosition - raiz.xyz)) < -0.35) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+      }
+      // Cada una con su largo y su rumbo
+      tupido *= 0.8 + 0.55 * aAzar.y * aAzar.y;
+      peine += normalize(cross(norma, peine) + 1e-4) * (aAzar.x - 0.5) * 0.75;
+    #endif
     float largo = tupido * 0.13;
     // El pelo nace casi recto y se va acostando hacia donde está peinado.
-    vec3 p = base + (norma * h * (0.85 - 0.45 * h) + peine * h * h * 1.05) * largo;
+    vec3 p = base + (norma * h * (0.85 - 0.45 * h) * (1.0 - 0.5 * uAcostado) + peine * h * h * (1.05 + 0.75 * uAcostado)) * largo;
     // Una brisa mínima en las puntas
     p.x += sin(uTiempo * 1.7 + position.y * 5.0 + position.z * 3.0) * 0.006 * h * h * tupido;
     vec4 mundo = modelMatrix * vec4(p, 1.0);
@@ -136,6 +174,7 @@ const vertexShader = /* glsl */ `
     vRejilla = aRejilla;
     vMechon = aTrama.x;
     vRaya = aTrama.y;
+    vContorno = aTrama.z;
     vNormal2 = normalize(giro * norma);
     vFibra = normalize(giro * (norma * (1.0 - 0.7 * h) + peine * (0.35 + 1.5 * h)));
     vMira = cameraPosition - mundo.xyz;
@@ -151,7 +190,7 @@ const vertexShader = /* glsl */ `
       // Por vértice: es suave y no cuesta en cada una de las capas
       vTapada = dot(vNormal2, uLuzDir[0]) < -0.3
         ? 1.0
-        : tapada(mundo.xyz + vNormal2 * 0.04, 0.018, 0.004, 0.0);
+        : tapada(mundo.xyz + vNormal2 * 0.04, 0.018, 0.004, GIRO_SOMBRA);
       vPuntos = vec3(0.0);
       for (int i = 0; i < 3; i++) {
         vec3 l = uPuntoSitio[i] - mundo.xyz;
@@ -160,6 +199,15 @@ const vertexShader = /* glsl */ `
         vPuntos += uPuntoColor[i] * da / (0.25 + d2);
       }
     #endif
+    #ifdef HEBRA
+      vec3 rumbo = normalize(giro * (norma * (0.88 - 0.8 * h) * (1.0 - 0.5 * uAcostado) + peine * h * (2.1 + 1.5 * uAcostado)));
+      float pixel = -(viewMatrix * mundo).z * 2.0 / (projectionMatrix[1][1] * uAlto);
+      vRadio = mix(0.0009, 0.0019, aAzar.z) * (1.0 - 0.85 * h * h) / pixel;
+      float medio = max(vRadio, 0.5) + 0.5;
+      vLado = aHebra.x * medio;
+      vPelo = aAzar.w;
+      mundo.xyz += normalize(cross(rumbo, vMira)) * vLado * pixel;
+    #endif
     gl_Position = projectionMatrix * viewMatrix * mundo;
   }
 `;
@@ -167,9 +215,11 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform vec3 uLuzDir[3];
   uniform vec3 uLuzColor[3];
+  uniform float uCapas;
   varying vec3 vRejilla;
   varying float vMechon;
   varying float vRaya;
+  varying float vContorno;
   varying vec3 vNormal2;
   varying vec3 vFibra;
   varying vec3 vMira;
@@ -181,61 +231,110 @@ const fragmentShader = /* glsl */ `
   varying float vTapada;
   varying vec3 vPuntos;
 
+  #ifdef HEBRA
+    varying float vLado;
+    varying float vRadio;
+    varying float vPelo;
+  #endif
+
   float azar(vec3 p) {
     p = fract(p * 0.1031);
     p += dot(p, p.zyx + 31.32);
     return fract((p.x + p.y) * p.z);
   }
   void main() {
+    float cubre = 1.0;
+    #ifdef HEBRA
+    float pelo = vPelo;
+    // Más fina que un píxel: se dibuja de un píxel y más transparente, para que no se corte
+    cubre = clamp(max(vRadio, 0.5) + 0.5 - abs(vLado), 0.0, 1.0) * min(1.0, vRadio * 2.0);
+    cubre *= smoothstep(1.0, 0.8, vAltura);
+    if (cubre < 0.1) discard;
+    #else
     vec3 g = vRejilla;
     float pelo = azar(floor(g));
     if (vAltura > 0.0) {
       float punta = (0.3 + 0.7 * pelo) * (0.5 + 0.75 * vMechon);
       float grosor = length(fract(g) - 0.5);
-      if (vAltura > punta * (1.12 - grosor * 0.75)) discard;
+      // El borde de cada pelo se reparte entre las muestras del antialias: puntas suaves
+      // Cada píxel mira un poco más arriba o abajo: esconde los escalones entre capas
+      float grano = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      float falta = punta * (1.12 - grosor * 0.75) - vAltura - (grano - 0.5) / (uCapas * 2.0 * max(vAltura, 0.2));
+      cubre = clamp(falta / clamp(fwidth(falta), 0.02, 0.16) + 0.5, 0.0, 1.0);
+      if (cubre < 0.12) discard;
     }
+    #endif
 
+    vec2 suerte = fract(pelo * vec2(57.31, 113.17)); // más azar del mismo pelo
     vec3 N = normalize(vNormal2);
     vec3 V = normalize(vMira);
     // Cada pelo apunta un poquito distinto: rompe el brillo plástico.
-    vec3 T = normalize(vFibra + (vec3(pelo, azar(floor(g) + 7.0), azar(floor(g) + 13.0)) - 0.5) * mix(0.16, 0.42, vAltura));
+    vec3 T = normalize(vFibra + (vec3(pelo, suerte) - 0.5) * mix(0.16, 0.42, vAltura));
 
     vec3 blanco = mix(vec3(0.72, 0.68, 0.65), vec3(0.95, 0.93, 0.9), vAltura * (0.6 + 0.4 * pelo));
     vec3 naranja = mix(vec3(0.6, 0.33, 0.145), vec3(0.86, 0.53, 0.26), vAltura * (0.5 + 0.5 * pelo));
-    naranja *= 1.0 - 0.3 * vRaya;
+    // Cada pelo trae su tono, y las rayas son pelos más oscuros y rojizos
+    naranja *= mix(vec3(0.9, 0.86, 0.8), vec3(1.08, 1.06, 1.04), suerte.x);
+    naranja *= mix(vec3(1.0), vec3(0.5, 0.32, 0.2), vRaya * (0.78 + 0.22 * pelo));
+    blanco *= 0.93 + 0.09 * suerte.x;
+    // Entre mechón y mechón hay hondura
+    blanco *= mix(vec3(0.7, 0.66, 0.64), vec3(1.03), smoothstep(0.2, 0.65, vMechon));
+    naranja *= mix(0.74, 1.05, smoothstep(0.2, 0.65, vMechon));
     // El borde de la mancha se mezcla pelo a pelo, sin línea recortada.
     float mancha = smoothstep(0.42, 0.62, vMancha + (vMechon - 0.5) * 0.3 + (pelo - 0.5) * 0.14);
     vec3 color = mix(blanco, naranja, mancha);
     color = mix(color, vec3(0.9, 0.46, 0.38), vPiel);
+    color = mix(color, vec3(0.13, 0.06, 0.045), vContorno);
     // Entre las raíces casi no entra luz
     float raiz = mix(1.0, mix(0.3, 1.12, vAltura), clamp(vLargo * 4.0, 0.0, 1.0));
     float sombra = raiz * mix(0.4, 1.0, vSombra);
 
     vec3 luz = color * vec3(0.23, 0.2, 0.22) * (0.6 + 0.4 * N.y);
+    // El piso y la pared rojos devuelven algo de luz por debajo
+    luz += color * vec3(0.09, 0.012, 0.009) * (0.5 - 0.5 * N.y) * vSombra;
     float borde = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.5);
     for (int i = 0; i < 3; i++) {
       vec3 L = uLuzDir[i];
       float NL = dot(N, L);
       // Las rojas solo perfilan el contorno; la clara cubre más.
       float llega = i == 0 ? smoothstep(-0.08, 0.9, NL) : smoothstep(0.12, 1.0, NL);
-      if (i == 0) llega *= 1.0 - 0.82 * vTapada;
+      // En los rincones, como la base de las orejas, el contorno rojo no entra
+      llega *= i == 0 ? 1.0 - 0.82 * vTapada : smoothstep(0.35, 0.85, vSombra);
       float TL = dot(T, L);
       float difuso = sqrt(max(0.0, 1.0 - TL * TL)) * llega;
       vec3 H = normalize(L + V);
       float TH = dot(T, H);
       float fibra = sqrt(max(0.0, 1.0 - TH * TH));
-      float brillo = pow(fibra, 60.0) * 0.034 + pow(fibra, 12.0) * 0.009;
+      float f4 = fibra * fibra * fibra * fibra;
+      float f12 = f4 * f4 * f4;
+      float f24 = f12 * f12;
+      float brillo = f24 * f24 * f12 * 0.034 + f12 * 0.009;
       vec3 c = color * difuso + brillo * llega * (1.0 - 0.6 * vPiel);
+      // Dos brillos, como en el pelo real: uno blanco en la superficie y otro teñido que sale de adentro
+      float r1 = dot(normalize(T + N * 0.14), H);
+      float r2 = dot(normalize(T - N * 0.22), H);
+      r1 = max(0.0, 1.0 - r1 * r1);
+      r2 = max(0.0, 1.0 - r2 * r2);
+      r1 *= r1 * r1; r1 *= r1; r1 *= r1; r1 *= r1;
+      r2 *= r2 * r2; r2 *= r2;
+      c += (vec3(0.05) * r1 * (0.4 + 0.9 * pelo) + color * r2 * 0.1) * llega * vAltura * (1.0 - vPiel);
       // A contraluz las puntas se encienden
       c += borde * smoothstep(-0.4, 0.6, NL) * 0.075 * (0.3 + vAltura);
       luz += uLuzColor[i] * c;
     }
     luz += color * vPuntos;
-    gl_FragColor = vec4(luz * sombra, 1.0);
+    gl_FragColor = vec4(luz * sombra, cubre);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
+
+/** Lo que cambia el pelo de una zona a otra: rayas (0..1), contorno oscuro y largo mínimo. */
+export type Dibujo = (
+  p: THREE.Vector3,
+  n: number,
+  i: number,
+) => { raya: number; contorno?: number; minimo?: number };
 
 export type Peine = (p: THREE.Vector3, n: THREE.Vector3) => THREE.Vector3;
 
@@ -247,7 +346,7 @@ function azar(x: number, y: number, z: number) {
   const d = a * (c + 31.32) + b * (b + 31.32) + c * (a + 31.32);
   return parte((a + d + b + d) * (c + d));
 }
-function ruido(x: number, y: number, z: number) {
+export function ruido(x: number, y: number, z: number) {
   const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)];
   const suave = (t: number) => t * t * (3 - 2 * t);
   const [u, v, w] = [suave(x - i), suave(y - j), suave(z - k)];
@@ -262,31 +361,28 @@ function ruido(x: number, y: number, z: number) {
 }
 
 /** El dibujo del pelo no cambia: se calcula una vez aquí y no en cada cuadro. */
-function tramar(g: THREE.BufferGeometry, origen: THREE.BufferGeometry) {
+function tramar(g: THREE.BufferGeometry, origen: THREE.BufferGeometry, dibujo: Dibujo) {
   const { position, _largo, _piel, _mancha, _sombra } = origen.attributes;
   const total = position.count;
   const pelo = new Float32Array(total * 4);
   const rejilla = new Float32Array(total * 3);
-  const trama = new Float32Array(total * 2);
+  const trama = new Float32Array(total * 4);
   // Rejilla de pelos girada y ondulada: así no se notan los cubitos.
   const giro = new THREE.Matrix3().set(0.36, -0.8, 0.48, 0.48, 0.6, 0.64, -0.8, 0, 0.6);
   const p = new THREE.Vector3();
-  const { smoothstep } = THREE.MathUtils;
   for (let i = 0; i < total; i++) {
     const { x, y, z } = p.fromBufferAttribute(position, i);
+    const { raya, contorno = 0, minimo = 0 } = dibujo(p, ruido(x * 9, y * 9, z * 9), i);
     const onda = (d: number) => 1.6 * ruido(x * 45 + d, y * 45 + d, z * 45 + d);
     p.applyMatrix3(giro).multiplyScalar(160);
     rejilla.set([p.x + onda(0), p.y + onda(9), p.z + onda(21)], i * 3);
-    // Atigrado tenue dentro de lo naranja
-    const franja = Math.sin(y * 42 + Math.abs(x) * 16 + ruido(x * 9, y * 9, z * 9) * 5);
-    const zona = ruido(x * 7 + 4, y * 7 + 4, z * 7 + 4);
-    const raya = smoothstep(franja, 0.35, 0.95) * smoothstep(zona, 0.35, 0.7);
-    trama.set([ruido(x * 26, y * 26, z * 26), raya], i * 2);
-    pelo.set([_largo.getX(i), _piel.getX(i), _mancha.getX(i), _sombra.getX(i)], i * 4);
+    const mechon = ruido(x * 30, y * 13, z * 26);
+    trama.set([mechon, raya, contorno, 0.72 + 0.62 * ruido(x * 17 + 3, y * 7, z * 15)], i * 4);
+    pelo.set([Math.max(minimo, _largo.getX(i)), _piel.getX(i), _mancha.getX(i), _sombra.getX(i)], i * 4);
   }
   g.setAttribute("aPelo", new THREE.BufferAttribute(pelo, 4));
   g.setAttribute("aRejilla", new THREE.BufferAttribute(rejilla, 3));
-  g.setAttribute("aTrama", new THREE.BufferAttribute(trama, 2));
+  g.setAttribute("aTrama", new THREE.BufferAttribute(trama, 4));
 }
 
 /** Dirección del pelo en cada vértice, acostada sobre la superficie. */
@@ -309,20 +405,124 @@ export function peinar(
   return new THREE.BufferAttribute(flujo, 3);
 }
 
+/** El borde suave de un pelo no vuelve transparente al gato: lo ya tapado sigue tapado. */
+const OPACO = {
+  blending: THREE.CustomBlending,
+  blendSrc: THREE.OneFactor,
+  blendDst: THREE.ZeroFactor,
+  blendSrcAlpha: THREE.OneFactor,
+  blendDstAlpha: THREE.OneFactor,
+} as const;
+
+const TRAMOS = 4;
+
+/**
+ * Pelos de verdad, repartidos al azar por la piel. Cada uno copia los datos del punto
+ * donde nace, así que se dobla con el cuerpo igual que las capas de abajo.
+ */
+function crearHebras(g: THREE.InstancedBufferGeometry, pelo: THREE.ShaderMaterial, total: number) {
+  // Azar fijo: el gato es el mismo en cada visita.
+  let semilla = 11;
+  const suerte = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647;
+  const indice = g.index!;
+  const { position, aPelo, aTrama } = g.attributes;
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const caras = indice.count / 3;
+  const area = new Float32Array(caras);
+  let suma = 0;
+  for (let i = 0; i < caras; i++) {
+    const [x, y, z] = [0, 1, 2].map((k) => indice.getX(i * 3 + k));
+    a.fromBufferAttribute(position, x);
+    b.fromBufferAttribute(position, y).sub(a);
+    c.fromBufferAttribute(position, z).sub(a);
+    const conPelo =
+      Math.min(aPelo.getX(x), aPelo.getX(y), aPelo.getX(z)) > 0.05 &&
+      Math.max(aPelo.getY(x), aPelo.getY(y), aPelo.getY(z)) < 0.3 &&
+      Math.max(aTrama.getZ(x), aTrama.getZ(y), aTrama.getZ(z)) < 0.3;
+    if (conPelo) suma += b.cross(c).length();
+    area[i] = suma;
+  }
+  const nombres = Object.keys(g.attributes).filter(
+    (n) => !["capa", "aRejilla", "_largo", "_piel", "_mancha", "_sombra", "_pata"].includes(n),
+  );
+  const copias = nombres.map((nombre) => {
+    const de = g.attributes[nombre];
+    return { nombre, de, n: de.itemSize, a: new Float32Array(total * de.itemSize) };
+  });
+  const azares = new Float32Array(total * 4);
+  for (let i = 0; i < total; i++) {
+    const meta = suerte() * suma;
+    let [desde, hasta] = [0, caras - 1];
+    while (desde < hasta) {
+      const medio = (desde + hasta) >> 1;
+      if (area[medio] < meta) desde = medio + 1;
+      else hasta = medio;
+    }
+    let [u, v] = [suerte(), suerte()];
+    if (u + v > 1) [u, v] = [1 - u, 1 - v];
+    const w = 1 - u - v;
+    const [x, y, z] = [0, 1, 2].map((k) => indice.getX(desde * 3 + k));
+    const cerca = w > u && w > v ? x : u > v ? y : z;
+    for (const { nombre, de, n, a: datos } of copias)
+      for (let k = 0; k < n; k++)
+        // Los huesos no se promedian: son números de lista
+        datos[i * n + k] =
+          nombre === "aHueso" || nombre === "aPeso"
+            ? de.getComponent(cerca, k)
+            : de.getComponent(x, k) * w + de.getComponent(y, k) * u + de.getComponent(z, k) * v;
+    for (let k = 0; k < 4; k++) azares[i * 4 + k] = suerte();
+  }
+
+  const cinta = new THREE.InstancedBufferGeometry();
+  const lados: number[] = [];
+  const orden: number[] = [];
+  for (let t = 0; t <= TRAMOS; t++) {
+    lados.push(-1, t / TRAMOS, 1, t / TRAMOS);
+    const k = t * 2;
+    if (t < TRAMOS) orden.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+  }
+  cinta.setIndex(orden);
+  cinta.setAttribute("aHebra", new THREE.Float32BufferAttribute(lados, 2));
+  for (const { nombre, n, a: datos } of copias)
+    cinta.setAttribute(nombre, new THREE.InstancedBufferAttribute(datos, n));
+  cinta.setAttribute("aAzar", new THREE.InstancedBufferAttribute(azares, 4));
+  cinta.instanceCount = total;
+
+  const uAlto = { value: 1 };
+  const material = new THREE.ShaderMaterial({
+    vertexShader,
+    fragmentShader,
+    alphaToCoverage: true,
+    ...OPACO,
+    side: THREE.DoubleSide,
+    defines: { ...pelo.defines, HEBRA: "" },
+    uniforms: { ...pelo.uniforms, uAlto },
+  });
+  const malla = new THREE.Mesh(cinta, material);
+  malla.frustumCulled = false;
+  const medida = new THREE.Vector2();
+  malla.onBeforeRender = (renderer) => {
+    uAlto.value = renderer.getDrawingBufferSize(medida).y;
+  };
+  return malla;
+}
+
 /** Convierte una malla del GLB en una malla con pelo. */
 export function ponerPelo(
   malla: THREE.Mesh,
   capas: number,
   uTiempo: { value: number },
+  dibujo: Dibujo,
   peine?: Peine,
   propios: Record<string, { value: unknown }> = {},
+  hebras = 0,
 ) {
   const origen = malla.geometry;
   origen.computeVertexNormals();
   const g = new THREE.InstancedBufferGeometry();
   g.setIndex(origen.index);
   for (const [nombre, a] of Object.entries(origen.attributes)) g.setAttribute(nombre, a);
-  tramar(g, origen);
+  tramar(g, origen, dibujo);
   if (peine) {
     const { position, normal } = origen.attributes;
     g.setAttribute("_peinado", peinar(position, normal, peine));
@@ -339,6 +539,8 @@ export function ponerPelo(
   const material = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
+    alphaToCoverage: true,
+    ...OPACO,
     defines: {
       ...(origen.attributes._avance && { COLA: "" }),
       ...(propios.uHuesos && { HUESOS: (propios.uHuesos.value as unknown[]).length }),
@@ -349,6 +551,7 @@ export function ponerPelo(
       ...LUCES,
       uTiempo,
       uCapas: { value: capas },
+      uAcostado: { value: 0 },
       ...propios,
     },
   });
@@ -364,6 +567,29 @@ export function ponerPelo(
     uniforms: material.uniforms,
   });
 
+  // Primero se tapa lo que haya detrás del lienzo, como las letras de la página.
+  const contorno = new THREE.InstancedBufferGeometry();
+  contorno.setIndex(g.index);
+  for (const [nombre, a] of Object.entries(g.attributes)) contorno.setAttribute(nombre, a);
+  contorno.instanceCount = 1;
+  const fondo = new THREE.Mesh(
+    contorno,
+    new THREE.ShaderMaterial({
+      vertexShader,
+      fragmentShader: "void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }",
+      defines: { ...material.defines, SILUETA: "" },
+      uniforms: material.uniforms,
+      blending: THREE.NoBlending,
+      depthWrite: false,
+    }),
+  );
+  fondo.frustumCulled = false;
+  fondo.renderOrder = -1;
+  malla.add(fondo);
+
+  const sueltas = hebras ? crearHebras(g, material, hebras) : undefined;
+  if (sueltas) malla.add(sueltas);
+
   return {
     malla,
     silueta,
@@ -372,6 +598,10 @@ export function ponerPelo(
       const n = Math.round(capas * fraccion);
       g.instanceCount = n;
       material.uniforms.uCapas.value = n;
+    },
+    /** Cuántos de los pelos sueltos se dibujan (0..1). */
+    poblar(fraccion: number) {
+      if (sueltas) sueltas.geometry.instanceCount = Math.round(hebras * fraccion);
     },
   };
 }

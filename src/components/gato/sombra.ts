@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 /** Capa de three.js en la que están los objetos que dan sombra. */
 const CAPA = 1;
-const LADO = 1024;
+const LADO = 2048;
 
 /** Cuánto tapa la luz principal en un punto: 0 iluminado, 1 en sombra. */
 export const glslSombra = /* glsl */ `

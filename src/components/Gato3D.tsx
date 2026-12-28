@@ -50,8 +50,8 @@ export default function Gato3D() {
       const id = setTimeout(() => setFallo(true));
       return () => clearTimeout(id);
     }
-    // Se dibuja al doble y se reduce: los pelos finos quedan suaves.
-    let escala = 2;
+    // Se dibuja más grande y se reduce: los pelos finos quedan suaves.
+    let escala = 3;
     renderer.setPixelRatio(escala);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const lienzo = renderer.domElement;
@@ -255,22 +255,27 @@ export default function Gato3D() {
         let cuadros = 0;
         let acumulado = 0;
         let nivel = 0;
+        let tope = 1;
+        let poblado = 1;
         const medirDesde = antes + 1500;
 
         // Si el equipo no da abasto, baja la calidad por pasos.
         const medirRitmo = (ms: number) => {
           // Mientras la página termina de cargar todo va lento: no cuenta.
-          if (ms > 250 || nivel >= 3 || antes < medirDesde) return;
+          if (ms > 250 || nivel >= 4 || antes < medirDesde) return;
           acumulado += ms;
-          if (++cuadros < 45) return;
+          if (++cuadros < 45 && acumulado < 1200) return;
           const promedio = acumulado / cuadros;
           cuadros = acumulado = 0;
-          if (promedio < 24) return;
-          nivel++;
-          escala = [2, 1.5, 1.25, 1][nivel];
-          const capas = [1, 0.85, 0.7, 0.55][nivel];
+          // Manda la nitidez: solo cede por debajo de unos 22 cuadros por segundo
+          if (promedio < 45) return;
+          nivel = Math.min(4, nivel + (promedio > 80 ? 2 : 1)); // muy lento: baja de a dos
+          escala = [3, 3, 2.5, 2, 1.5][nivel];
+          const capas = [1, 1, 0.85, 0.7, 0.55][nivel];
           renderer.setPixelRatio(escala);
           cuerpo.densidad(capas);
+          // Primero cede en cantidad de pelos y después en nitidez
+          tope = [1, 0.7, 0.5, 0.35, 0.2][nivel];
         };
 
         const dibujar = () => {
@@ -279,6 +284,9 @@ export default function Gato3D() {
           const dt = Math.min(0.05, (ahora - antes) / 1000);
           antes = ahora;
           paseo.avanzar(dt);
+          // Caminando no se alcanza a ver cada pelo: lleva menos, y al sentarse los recupera.
+          poblado = damp(poblado, tope * (paseo.estado === "quieto" ? 1 : 0.45), 5, dt);
+          cuerpo.poblar(poblado);
 
           // Sin cursor (celular) o tras un rato quieto, mira alrededor.
           if (ahora - ultimoGesto > 5000 && ahora > distraccion) {

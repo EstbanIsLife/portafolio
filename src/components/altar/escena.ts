@@ -30,7 +30,7 @@ type Opciones = {
 /** El gato sobre su altar. Lanza un error si no hay WebGL. */
 export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opciones) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-  renderer.setPixelRatio(2);
+  renderer.setPixelRatio(3);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const lienzo = renderer.domElement;
   lienzo.className =
@@ -172,15 +172,16 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
       let nivel = 0;
       const medirDesde = antes + 1500;
       const medirRitmo = (ms: number) => {
-        if (ms > 250 || nivel >= 3 || antes < medirDesde) return;
+        if (ms > 250 || nivel >= 4 || antes < medirDesde) return;
         acumulado += ms;
-        if (++cuadros < 45) return;
+        if (++cuadros < 45 && acumulado < 1200) return;
         const promedio = acumulado / cuadros;
         cuadros = acumulado = 0;
-        if (promedio < 24) return;
-        nivel++;
-        renderer.setPixelRatio([2, 1.5, 1.25, 1][nivel]);
-        cuerpo.densidad([1, 0.85, 0.7, 0.55][nivel]);
+        if (promedio < 45) return;
+        nivel = Math.min(4, nivel + (promedio > 80 ? 2 : 1)); // muy lento: baja de a dos
+        renderer.setPixelRatio([3, 3, 2.5, 2, 1.5][nivel]);
+        cuerpo.densidad([1, 1, 0.85, 0.7, 0.55][nivel]);
+        cuerpo.poblar([1, 0.7, 0.5, 0.35, 0.2][nivel]);
         encuadrar();
       };
 
