@@ -82,7 +82,13 @@ export function TransicionProvider({ children }: { children: ReactNode }) {
           style={{ transform: "translateY(100%)", visibility: "hidden" }}
           className="fixed inset-0 z-[100] flex items-end bg-accent p-5 text-black sm:p-8"
         >
-          <span className="titular text-[clamp(3.5rem,17vw,17rem)]">{rotulo}</span>
+          {/* Los nombres largos se achican para caber en una línea */}
+          <span
+            className="titular whitespace-nowrap"
+            style={{ fontSize: `min(max(3.5rem, 17vw), 17rem, ${150 / Math.max(1, rotulo.length)}vw)` }}
+          >
+            {rotulo}
+          </span>
         </div>
       </TransicionContext>
     </MotionConfig>

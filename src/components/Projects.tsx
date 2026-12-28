@@ -24,6 +24,7 @@ const proyectos: Proyecto[] = [
     hecho: "Godot · GDScript",
     imagen: "/proyectos/metroidvania.webp",
     video: "/proyectos/metroidvania.mp4",
+    ficha: "/proyectos/metroidvania",
     alt: "El gato ninja pelea contra el Guardián del Claro en un bosque con neblina",
   },
   {

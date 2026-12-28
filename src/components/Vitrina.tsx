@@ -16,6 +16,8 @@ export type Proyecto = {
   alt: string;
   video?: string;
   enlace?: { texto: string; url: string };
+  /** Página propia del proyecto. */
+  ficha?: string;
 };
 
 /** Milisegundos sobre un nombre antes de cambiar: deja cruzar la lista hacia el botón. */
@@ -156,6 +158,11 @@ export default function Vitrina({ proyectos, titulo }: { proyectos: Proyecto[]; 
         <div aria-live="polite">
           <p className="apoyo mt-[2svh] min-h-[2.24em] text-balance">{proyecto.desc}</p>
           <div className="mt-[1svh] flex min-h-11 items-center gap-5 sm:min-h-15">
+            {proyecto.ficha && (
+              <Boton href={proyecto.ficha} rotulo={proyecto.nombre} icono={<FaArrowRight />}>
+                Ver proyecto
+              </Boton>
+            )}
             {proyecto.enlace && (
               <Boton href={proyecto.enlace.url} externo icono={<FaArrowRight />}>
                 {proyecto.enlace.texto}

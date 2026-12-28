@@ -29,6 +29,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const enInicio = pathname === "/";
   const enPerfil = pathname === "/perfil";
+  const enFicha = pathname.startsWith("/proyectos/");
   const [hidden, setHidden] = useState(false);
   const { scrollY } = useScroll();
 
@@ -71,7 +72,7 @@ export default function Navbar() {
             {enPerfil && <Subrayado />}
           </li>
           {links.map(({ id, label }) => {
-            const activo = enInicio && active === id;
+            const activo = (enInicio && active === id) || (enFicha && id === "proyectos");
             return (
               // En celular quedan solo los enlaces principales.
               <li key={id} className={`relative ${id === "habilidades" ? "hidden md:block" : ""}`}>

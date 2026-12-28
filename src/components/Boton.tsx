@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
 import Magnetic from "./Magnetic";
+import { EnlaceTransicion } from "./Transicion";
 
 type BotonProps = {
   /** Sin href se comporta como botón de enviar formulario. */
   href?: string;
   /** Con onClick es un botón normal. */
   onClick?: () => void;
+  /** Página interna: navega con el velo, que muestra este texto. */
+  rotulo?: string;
   icono: ReactNode;
   variante?: "lleno" | "borde";
   download?: boolean;
@@ -31,6 +34,7 @@ const variantes = {
 export default function Boton({
   href,
   onClick,
+  rotulo,
   icono,
   variante = "lleno",
   download,
@@ -62,7 +66,11 @@ export default function Boton({
 
   return (
     <Magnetic>
-      {href ? (
+      {href && rotulo ? (
+        <EnlaceTransicion href={href} rotulo={rotulo} className={clases}>
+          {contenido}
+        </EnlaceTransicion>
+      ) : href ? (
         <a
           href={href}
           download={download}
