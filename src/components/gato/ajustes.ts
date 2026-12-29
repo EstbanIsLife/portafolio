@@ -94,6 +94,19 @@ export function bajarALite() {
   avisar();
 }
 
+let sinGrafica = false;
+/** El navegador no tiene aceleración gráfica: no hay WebGL, o lo imita con el procesador. */
+export function anotarSinGrafica() {
+  sinGrafica = true;
+  avisar();
+}
+export const useSinGrafica = () =>
+  useSyncExternalStore(
+    suscribir,
+    () => sinGrafica,
+    () => false,
+  );
+
 /**
  * Lo que tarda como mucho cada pasada de la prueba, en ms, para dibujar el gato en vivo. Una
  * Intel UHD tarda unos 2 y lo dibuja a 5 cuadros por segundo.

@@ -34,6 +34,12 @@ export const giroDe = (x: number, y: number) => new THREE.Euler(y * 0.36, x * 0.
 
 /** Dónde está cada imagen en el archivo, y qué parte de la toma ocupa. */
 type Cuadro = { desde: number; largo: number; marco: [number, number, number, number] };
+/** Los ojos, para GatoSimple.tsx: por cada posición de la cabeza, de abiertos a cerrados. */
+export type Ojos = {
+  ojos: { estados: number; cuadros: Cuadro[] };
+  /** Dónde queda la cabeza del modelo. */
+  donde: [number, number, number];
+};
 type Indice = {
   cuerpo: { toma: Toma; cuadros: Cuadro[] };
   cola: { toma: Toma; cuadros: Cuadro[] };
@@ -52,7 +58,7 @@ const CENTRO_OJOS = new THREE.Vector3(0, 0.26, 0.3);
 const ADELANTO = 5;
 
 /** El archivo, que se va usando mientras llega: primero viene lo que se necesita para empezar. */
-export async function abrirArchivo(ruta: string, corte: AbortSignal) {
+export async function abrirArchivo<T = Indice>(ruta: string, corte: AbortSignal) {
   const respuesta = await fetch(ruta, { signal: corte });
   if (!respuesta.ok || !respuesta.body) throw new Error(`No llegó ${ruta}`);
   const lector = respuesta.body.getReader();
@@ -76,7 +82,7 @@ export async function abrirArchivo(ruta: string, corte: AbortSignal) {
   await hasta(4);
   const largo = new DataView(datos.buffer).getUint32(0, true);
   await hasta(4 + largo);
-  const indice: Indice = JSON.parse(new TextDecoder().decode(datos.subarray(4, 4 + largo)));
+  const indice: T = JSON.parse(new TextDecoder().decode(datos.subarray(4, 4 + largo)));
   const inicio = 4 + largo;
   // El resto llega solo; si se corta, el gato se queda con lo que alcanzó a llegar
   void (async () => {
@@ -89,11 +95,18 @@ export async function abrirArchivo(ruta: string, corte: AbortSignal) {
       new Blob([datos.slice(inicio + desde, inicio + desde + largo)], { type: "image/webp" }),
   };
 }
-type Archivo = Awaited<ReturnType<typeof abrirArchivo>>;
+type Archivo = Awaited<ReturnType<typeof abrirArchivo<Indice>>>;
 
 /** Las imágenes de una parte: se preparan cuando se van a usar y se sueltan las más viejas. */
-function crearRollo(archivo: Archivo, cuadros: Cuadro[], caben: number) {
-  const listas = new Map<number, THREE.Texture>();
+export function crearRollo<T>(
+  archivo: Pick<Archivo, "llego" | "sacar">,
+  cuadros: Cuadro[],
+  caben: number,
+  /** Convierte la imagen en lo que se va a usar, y lo suelta. */
+  hacer: (imagen: ImageBitmap) => T,
+  deshacer: (listo: T) => void,
+) {
+  const listas = new Map<number, T>();
   const pedidas = new Set<number>();
   let vivo = true;
   return {
@@ -115,16 +128,11 @@ function crearRollo(archivo: Archivo, cuadros: Cuadro[], caben: number) {
       try {
         const imagen = await createImageBitmap(archivo.sacar(cuadros[i]));
         if (!vivo) return imagen.close();
-        const t = new THREE.Texture(imagen);
-        t.generateMipmaps = false;
-        t.minFilter = THREE.LinearFilter;
-        t.needsUpdate = true;
-        listas.set(i, t);
+        listas.set(i, hacer(imagen));
         while (listas.size > caben) {
-          const [vieja, textura] = listas.entries().next().value!;
+          const [vieja, lista] = listas.entries().next().value!;
           listas.delete(vieja);
-          textura.dispose();
-          (textura.image as ImageBitmap).close();
+          deshacer(lista);
         }
       } finally {
         pedidas.delete(i);
@@ -132,13 +140,37 @@ function crearRollo(archivo: Archivo, cuadros: Cuadro[], caben: number) {
     },
     soltar() {
       vivo = false;
-      listas.forEach((t) => {
-        t.dispose();
-        (t.image as ImageBitmap).close();
-      });
+      listas.forEach(deshacer);
       listas.clear();
     },
   };
+}
+
+const aTextura = (imagen: ImageBitmap) => {
+  const t = new THREE.Texture(imagen);
+  t.generateMipmaps = false;
+  t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+};
+const soltarTextura = (t: THREE.Texture) => {
+  t.dispose();
+  (t.image as ImageBitmap).close();
+};
+
+/** Dónde queda una toma en el lienzo que ve `c`: esquina de abajo y tamaño, en partes de él. */
+export function situarToma(c: THREE.PerspectiveCamera, [x, y, w, h]: Toma) {
+  const v = c.view!;
+  /** Píxeles por unidad. */
+  const unidad = (v.fullHeight * DISTANCIA) / ALTO_VISTA / c.position.z;
+  const [mx, my] = [v.fullWidth / 2 - v.offsetX, v.height - v.fullHeight / 2 + v.offsetY];
+  const sitio = [
+    (mx + x * unidad) / v.width,
+    (my + y * unidad) / v.height,
+    (w * unidad) / v.width,
+    (h * unidad) / v.height,
+  ];
+  return { sitio, unidad };
 }
 
 const vertexShader = /* glsl */ `
@@ -163,9 +195,9 @@ export async function cargarGrabado(
   const { indice } = archivo;
   const { cabeza, cola } = indice;
   const rollos = {
-    cuerpo: crearRollo(archivo, indice.cuerpo.cuadros, 1),
-    cola: crearRollo(archivo, cola.cuadros, 24),
-    cabeza: crearRollo(archivo, cabeza.cuadros, 40),
+    cuerpo: crearRollo(archivo, indice.cuerpo.cuadros, 1, aTextura, soltarTextura),
+    cola: crearRollo(archivo, cola.cuadros, 24, aTextura, soltarTextura),
+    cabeza: crearRollo(archivo, cabeza.cuadros, 40, aTextura, soltarTextura),
   };
   const camaraCabeza = crearCamaraDeToma(cabeza.toma);
   const vista = new THREE.Matrix4().multiplyMatrices(
@@ -258,16 +290,9 @@ export async function cargarGrabado(
   );
 
   /** Dónde queda una toma en el lienzo que ve `c`, en partes del lienzo. */
-  const situar = (m: typeof tronco, c: THREE.PerspectiveCamera, [x, y, w, h]: Toma) => {
-    const v = c.view!;
-    const unidad = (v.fullHeight * DISTANCIA) / ALTO_VISTA / c.position.z;
-    const [mx, my] = [v.fullWidth / 2 - v.offsetX, v.height - v.fullHeight / 2 + v.offsetY];
-    m.material.uniforms.uSitio.value.set(
-      (mx + x * unidad) / v.width,
-      (my + y * unidad) / v.height,
-      (w * unidad) / v.width,
-      (h * unidad) / v.height,
-    );
+  const situar = (m: typeof tronco, c: THREE.PerspectiveCamera, toma: Toma) => {
+    const { sitio, unidad } = situarToma(c, toma);
+    m.material.uniforms.uSitio.value.fromArray(sitio);
     return unidad;
   };
 
@@ -394,6 +419,24 @@ export async function cargarGrabado(
       movimiento.calcular(vista, cabeza.toma[2] * unidad, cabeza.toma[3] * unidad);
       dibujarOjos(unidad * nitidez, v.uRecuadroOjos.value);
       renderer.render(cartel, plana);
+    },
+    /** Solo al grabar: los ojos con la cabeza en la posición `i`. `cierre`: de 0 a 1. */
+    ojear(i: number, cierre: number, porUnidad: number) {
+      const x = ((i % columnas) / (columnas - 1)) * 2 - 1;
+      const y = (Math.floor(i / columnas) / (filas - 1)) * 2 - 1;
+      cuerpo.cabeza.rotation.copy(mirando(i));
+      cuerpo.ojos.forEach((o) => {
+        o.globo.rotation.set(y * 0.2, x * 0.34, 0);
+        o.cerrar(cierre);
+        o.dilatar(0.2 + (1 - Math.min(1, Math.hypot(x, y) * 1.6)) * 0.14);
+      });
+      escena.updateMatrixWorld();
+      const parte = new THREE.Vector4();
+      dibujarOjos(porUnidad, parte);
+      const { width: w, height: h } = ojos;
+      const pixeles = new Uint8Array(w * h * 4);
+      renderer.readRenderTargetPixels(ojos, 0, 0, w, h, pixeles);
+      return { w, h, pixeles, parte: parte.toArray() };
     },
     soltar() {
       Object.values(rollos).forEach((r) => r.soltar());

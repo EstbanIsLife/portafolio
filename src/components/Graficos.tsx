@@ -8,6 +8,7 @@ import {
   cuenta,
   DE_FABRICA,
   useAjustes,
+  useSinGrafica,
   useVersion,
   type Ajustes,
   type Modo,
@@ -127,6 +128,7 @@ export default function Graficos({
 }) {
   const ajustes = useAjustes();
   const version = useVersion();
+  const sinGrafica = useSinGrafica();
   const caja = useRef<HTMLDivElement>(null);
   const boton = useRef<HTMLButtonElement>(null);
 
@@ -149,8 +151,9 @@ export default function Graficos({
   }, [abierto, abrir]);
 
   const { modo } = ajustes;
-  const explica =
-    modo === "auto"
+  const explica = sinGrafica
+    ? "Este navegador tiene apagada la aceleración gráfica: el gato va en su versión más sencilla. Se activa en la configuración del navegador, en Sistema."
+    : modo === "auto"
       ? `Para este equipo escogió ${version === "lite" ? "Lite" : "Máxima"}.`
       : modo === "lite"
         ? "El gato va grabado: fluido en cualquier equipo."

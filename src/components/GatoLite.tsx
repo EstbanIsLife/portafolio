@@ -7,7 +7,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 import { cuenta } from "./gato/ajustes";
 import { iluminar, vestirGato } from "./gato/gato";
-import { abrirArchivo, cargarGrabado } from "./gato/grabado";
+import { abrirArchivo, cargarGrabado, GRABANDO } from "./gato/grabado";
 import { amanecer } from "./gato/noche";
 import { crearPaseo } from "./gato/paseo";
 import {
@@ -32,19 +32,30 @@ const DENSIDAD = 2;
  * El gato de la versión Lite: una grabación del de Gato3D, sentado, que sigue el cursor con la
  * mirada. No camina: al cambiar de sección se borra y aparece en la siguiente.
  */
-export default function GatoLite({ alFallar }: { alFallar: () => void }) {
+type Props = {
+  alFallar: () => void;
+  /** Se llama si el navegador no tiene aceleración gráfica. */
+  sinGrafica: () => void;
+};
+
+export default function GatoLite({ alFallar, sinGrafica }: Props) {
   const reduce = useReducedMotion();
   const navegar = useNavegar();
   const abrirAltar = useEffectEvent(() => navegar("/altar", "Altar"));
   const fallar = useEffectEvent(alFallar);
+  const rendirse = useEffectEvent(sinGrafica);
 
   useEffect(() => {
     amanecer();
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false });
+      renderer = new THREE.WebGLRenderer({
+        alpha: true,
+        antialias: false,
+        failIfMajorPerformanceCaveat: true,
+      });
     } catch {
-      const id = setTimeout(() => fallar());
+      const id = setTimeout(() => rendirse());
       return () => clearTimeout(id);
     }
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -128,6 +139,12 @@ export default function GatoLite({ alFallar }: { alFallar: () => void }) {
       const alPerder = () => fallar();
       lienzo.addEventListener("webglcontextlost", alPerder);
       limpiezas.push(() => lienzo.removeEventListener("webglcontextlost", alPerder));
+
+      if (GRABANDO) {
+        // Lo llama gato-src/grabar.mjs
+        const donde = cuerpo.cabeza.getWorldPosition(new THREE.Vector3()).toArray();
+        return void Object.assign(window, { ojear: grabado.ojear, donde });
+      }
 
       const alFrente = { x: 0, y: 0 };
       let relevo: ReturnType<typeof crearRelevo> | undefined;

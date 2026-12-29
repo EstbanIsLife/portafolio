@@ -1,6 +1,7 @@
 // Graba el gato sentado para los equipos que no alcanzan a dibujarlo en vivo (ver grabado.ts).
 //   1. NEXT_PUBLIC_GRABAR=1 npx next dev -p 3114
 //   2. node gato-src/grabar.mjs tomas <carpeta> [parte] [desde] [hasta]   (se puede repetir: sigue donde iba)
+//      node gato-src/grabar.mjs ojos <carpeta>      -> public/modelos/gato-ojos.bin (después de armar)
 //   3. node gato-src/grabar.mjs armar <carpeta>   -> public/modelos/gato-sentado.bin y gato-sentado-chico.bin
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -35,7 +36,10 @@ const partes = {
 };
 const ruta = (parte, i) => `${carpeta}/${parte}-${String(i).padStart(3, "0")}.png`;
 
-async function tomas() {
+/** Cierres del ojo que se graban, para el parpadeo. */
+const CIERRES = [0, 0.5, 1];
+
+async function grabar() {
   mkdirSync(carpeta, { recursive: true });
   const puerto = 9700 + Math.floor(Math.random() * 200);
   const chrome = spawn(CHROME, [
@@ -69,6 +73,13 @@ async function tomas() {
   await pedir("Runtime.enable");
   await pedir("Emulation.setDeviceMetricsOverride", { width: 2560, height: 1310, deviceScaleFactor: 1, mobile: false });
   await pedir("Page.navigate", { url: "http://localhost:3114/" });
+  if (orden === "ojos") {
+    await evaluar(`localStorage.graficos='{"modo":"lite"}'`);
+    await pedir("Page.reload");
+    while (!(await evaluar("!!window.ojear"))) await espera(300);
+    await ojos(evaluar);
+    fin(0);
+  }
   while (!(await evaluar("!!window.tomar"))) await espera(300);
   await espera(500);
   let hechas = 0;
@@ -77,24 +88,57 @@ async function tomas() {
     for (const [i, args] of lista.entries()) {
       if (i < desde || i > hasta || existsSync(ruta(parte, i))) continue;
       if (Date.now() > tope) return console.log("sigue", parte, i), fin(0);
-      const r = await evaluar(`(async()=>{const {w,h,pixeles}=tomar(...${JSON.stringify([...args, DIBUJO])});
-        const b=await new Promise(s=>{const f=new FileReader();f.onload=()=>s(f.result.split(',')[1]);new Response(new Blob([pixeles]).stream().pipeThrough(new CompressionStream('gzip'))).blob().then(x=>f.readAsDataURL(x))});
-        return JSON.stringify({w,h,b})})()`);
-      const { w, h, b } = JSON.parse(r);
-      const p = gunzipSync(Buffer.from(b, "base64"));
-      // Los colores vienen multiplicados por la transparencia. El resplandor de la pared es
-      // luz que se suma sin tapar: se guarda con la transparencia justa para que se vea igual
-      for (let k = 0; k < p.length; k += 4) {
-        const a = (p[k + 3] = Math.max(p[k], p[k + 1], p[k + 2], p[k + 3]));
-        if (a && a < 255) for (let c = 0; c < 3; c++) p[k + c] = Math.min(255, Math.round((p[k + c] * 255) / a));
-      }
-      await sharp(p, { raw: { width: w, height: h, channels: 4 } }).flip().png({ compressionLevel: 3 }).toFile(ruta(parte, i));
+      const { imagen } = await pedirFoto(evaluar, `tomar(...${JSON.stringify([...args, DIBUJO])})`);
+      await imagen.png({ compressionLevel: 3 }).toFile(ruta(parte, i));
       hechas++;
       await espera(20); // respira la tarjeta gráfica
     }
   }
   console.log("listo", hechas);
   fin(0);
+}
+
+/** Pide una foto a la página: `llamada` devuelve {w, h, pixeles}. */
+async function pedirFoto(evaluar, llamada) {
+  const r = await evaluar(`(async()=>{const {pixeles,...mas}=${llamada};
+    const b=await new Promise(s=>{const f=new FileReader();f.onload=()=>s(f.result.split(',')[1]);new Response(new Blob([pixeles]).stream().pipeThrough(new CompressionStream('gzip'))).blob().then(x=>f.readAsDataURL(x))});
+    return JSON.stringify({...mas,b})})()`);
+  const { w, h, b, parte } = JSON.parse(r);
+  const p = gunzipSync(Buffer.from(b, "base64"));
+  // Los colores vienen multiplicados por la transparencia. El resplandor de la pared es
+  // luz que se suma sin tapar: se guarda con la transparencia justa para que se vea igual
+  for (let k = 0; k < p.length; k += 4) {
+    const a = (p[k + 3] = Math.max(p[k], p[k + 1], p[k + 2], p[k + 3]));
+    if (a && a < 255) for (let c = 0; c < 3; c++) p[k + c] = Math.min(255, Math.round((p[k + c] * 255) / a));
+  }
+  return { parte, imagen: sharp(p, { raw: { width: w, height: h, channels: 4 } }).flip() };
+}
+
+/** Los ojos de cada posición de la cabeza (ver GatoSimple.tsx). */
+async function ojos(evaluar) {
+  const cuadros = [];
+  const imagenes = [];
+  let desde = 0;
+  for (let i = 0; i < COLUMNAS * FILAS; i++)
+    for (const cierre of CIERRES) {
+      const { imagen, parte } = await pedirFoto(evaluar, `ojear(${i}, ${cierre}, ${DIBUJO * 0.75})`);
+      const b = await imagen.webp({ quality: 74, alphaQuality: 70, effort: 5 }).toBuffer();
+      imagenes.push(b);
+      cuadros.push({ desde, largo: b.length, marco: parte.map((v) => +v.toFixed(6)) });
+      desde += b.length;
+    }
+  const donde = JSON.parse(await evaluar("JSON.stringify(donde)"));
+  escribir("gato-ojos", { ojos: { estados: CIERRES.length, cuadros }, donde }, imagenes);
+}
+
+/** El índice va adelante, con su largo, y luego las imágenes seguidas. */
+function escribir(archivo, indice, imagenes) {
+  const letras = Buffer.from(JSON.stringify(indice));
+  const largo = Buffer.alloc(4);
+  largo.writeUInt32LE(letras.length);
+  const todo = Buffer.concat([largo, letras, ...imagenes]);
+  writeFileSync(`public/modelos/${archivo}.bin`, todo);
+  console.log(archivo, (todo.length / 1e6).toFixed(2), "MB");
 }
 
 const abrir = async (r) => {
@@ -180,14 +224,10 @@ async function armar(archivo, k, calidad) {
     cola: { toma: deCola, cuadros: poner(cola) },
     cabeza: { toma: CABEZA, columnas: COLUMNAS, filas: FILAS, cuadros: poner(cabeza) },
   };
-  const letras = Buffer.from(JSON.stringify(indice));
-  const largo = Buffer.alloc(4);
-  largo.writeUInt32LE(letras.length);
-  writeFileSync(`public/modelos/${archivo}.bin`, Buffer.concat([largo, letras, ...orden.map((c) => c.imagen)]));
-  console.log(archivo, (total / 1e6).toFixed(2), "MB");
+  escribir(archivo, indice, orden.map((c) => c.imagen));
 }
 
 if (orden === "armar") {
   await armar("gato-sentado", 1, 72);
   await armar("gato-sentado-chico", 0.6, 66);
-} else await tomas();
+} else await grabar();
