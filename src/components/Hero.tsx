@@ -1,18 +1,12 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { motion, useReducedMotion, type Variants } from "motion/react";
 import { FaGithub, FaLinkedin, FaArrowDown, FaArrowRight } from "react-icons/fa";
 import { Segmento } from "./Segmentos";
 import Boton from "./Boton";
+import Gato from "./Gato";
 import NombreFisico from "./NombreFisico";
 import RotatingRole from "./RotatingRole";
-
-// Three.js pesa: se descarga aparte, sin frenar la portada.
-const traerGato = () => import("./Gato3D");
-const Gato3D = dynamic(traerGato, { ssr: false });
-// En el navegador se pide de una vez, sin esperar a que React arme la página.
-if (typeof window !== "undefined") void traerGato();
 
 const container: Variants = {
   hidden: {},
@@ -31,7 +25,7 @@ export default function Hero() {
     <Segmento id="inicio" fondo="bg-black" className="justify-between gap-6">
       {/* En escritorio se sienta en la esquina; en celular va arriba del nombre. */}
       <div className="pointer-events-none -mx-5 h-[30svh] sm:-mx-8 md:landscape:mx-0 md:landscape:absolute md:landscape:bottom-0 md:landscape:right-0 md:landscape:h-[min(63svh,40vw)] md:landscape:w-[42vw]">
-        <Gato3D />
+        <Gato />
       </div>
 
       <motion.div

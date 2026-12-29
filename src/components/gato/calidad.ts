@@ -5,22 +5,39 @@ import * as THREE from "three";
 const ESCALAS = [3, 2.5, 2, 2, 2, 1.5];
 const PELOS = [1, 1, 1, 0.75, 0.6, 0.4];
 const ULTIMO = 4;
-/** En pantallas normales se dibuja un poco más grande: los pelos finos quedan más suaves. */
-const MINIMA = 1.25;
+/**
+ * Nitidez que se puede escoger: píxeles por punto de la página, y píxeles que puede tener el
+ * lienzo (más grande, agota la memoria de video). Se dibuja más grande de lo que muestra la
+ * pantalla y se reduce: así los pelos finos quedan suaves.
+ */
+const NITIDEZ = [
+  { maxima: 1.25, pixeles: 2e6 },
+  { maxima: 3, pixeles: 3.4e6 },
+  { maxima: 3, pixeles: 6e6 },
+];
+/** Veces los píxeles de la pantalla. Con más del doble, al reducirlo salen bordes dentados. */
+const SOBRA = 2;
 const RESCATE = 5;
-/** Píxeles que puede tener el lienzo: más grande, agota la memoria de video. */
-const MAXIMO = 3.4e6;
+/** Milisegundos por cuadro desde los que el modo automático pasa a la versión Lite. */
+const LENTO = 42;
 /** Cuadros que puede tener pendientes la tarjeta gráfica. */
 const EN_CAMINO = 3;
 /** Lo que se espera a que vuelva la tarjeta gráfica antes de rendirse. */
 const PACIENCIA = 5000;
 
 /** Cuida que el dibujo quepa en el equipo, y que el gato vuelva si se pierde WebGL. */
-export function crearCalidad(renderer: THREE.WebGLRenderer, alFallar: () => void) {
+export function crearCalidad(
+  renderer: THREE.WebGLRenderer,
+  alFallar: () => void,
+  /** `alIrLento`: en vez de bajar la calidad, avisa. `fija`: la escogió el visitante, no se toca. */
+  { nitidez: escogida = 1, alIrLento = undefined as (() => void) | undefined, fija = false } = {},
+) {
+  const tope = NITIDEZ[escogida];
   const medida = new THREE.Vector2();
   const lienzo = renderer.domElement;
   const desde = performance.now() + 2500;
   let nivel = 0;
+  let densidad = 1;
   let cuadros = 0;
   let acumulado = 0;
   let espera: ReturnType<typeof setTimeout>;
@@ -30,10 +47,9 @@ export function crearCalidad(renderer: THREE.WebGLRenderer, alFallar: () => void
 
   const nitidez = () => {
     const { x, y } = renderer.getSize(medida);
-    const cabe = Math.sqrt(MAXIMO / Math.max(1, x * y));
-    // Más detalle del que muestra la pantalla no se ve, y cuesta igual
-    const pantalla = Math.max(MINIMA, window.devicePixelRatio);
-    renderer.setPixelRatio(Math.min(ESCALAS[nivel], cabe, pantalla));
+    const cabe = Math.sqrt(tope.pixeles / Math.max(1, x * y));
+    densidad = Math.min(ESCALAS[nivel], cabe, tope.maxima, SOBRA * devicePixelRatio);
+    renderer.setPixelRatio(densidad);
   };
   const alPerder = () => {
     nivel = RESCATE;
@@ -51,6 +67,10 @@ export function crearCalidad(renderer: THREE.WebGLRenderer, alFallar: () => void
   return {
     /** Ajusta la resolución al tamaño del lienzo. */
     nitidez,
+    /** Píxeles por punto de la página con los que se dibuja el gato. */
+    get densidad() {
+      return densidad;
+    },
     /** Parte de los pelos sueltos que conviene dibujar. */
     get pelos() {
       return PELOS[nivel];
@@ -79,12 +99,17 @@ export function crearCalidad(renderer: THREE.WebGLRenderer, alFallar: () => void
     /** Anota lo que tardó un cuadro. Devuelve true si cambió la calidad. */
     medir(ms: number) {
       // Mientras la página termina de cargar todo va lento: no cuenta.
+      if (fija) return false;
       if (ms > 250 || nivel >= ULTIMO || performance.now() < desde) return false;
       acumulado += ms;
       if (++cuadros < 45 && acumulado < 1200) return false;
       const promedio = acumulado / cuadros;
       cuadros = acumulado = 0;
       // Solo cede por debajo de unos 20 cuadros por segundo; muy lento, baja de a dos
+      if (alIrLento) {
+        if (promedio > LENTO) alIrLento();
+        return false;
+      }
       if (promedio < 50) return false;
       nivel = Math.min(ULTIMO, nivel + (promedio > 80 ? 2 : 1));
       nitidez();

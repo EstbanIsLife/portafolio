@@ -155,7 +155,7 @@ export function Segmentos({ children }: { children: ReactNode }) {
   );
 }
 
-/** Sitio donde se sienta el gato de la portada (Gato3D) al llegar a la sección. */
+/** Sitio donde se sienta el gato de la portada (Gato.tsx) al llegar a la sección. */
 export function Rincon({ className }: { className: string }) {
   return <div data-gato aria-hidden className={`pointer-events-none absolute ${className}`} />;
 }

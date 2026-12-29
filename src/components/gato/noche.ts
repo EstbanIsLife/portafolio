@@ -3,6 +3,11 @@
  * luz roja y después se enciende todo. Lo oscuro es un velo de CSS (globals.css) que
  * se pone antes de pintar la página, con el atributo `data-noche` de <html>.
  */
+/** Dónde se guarda lo que se escoge en el menú de gráficos (ver ajustes.ts). */
+export const CLAVE = "graficos";
+/** Lo que decidió el modo automático para este equipo. */
+export const CLAVE_AUTO = "graficos-auto";
+
 /** Si el gato no llega en este tiempo, la página se enciende sin él. */
 const PACIENCIA = 8000;
 
@@ -10,6 +15,8 @@ const PACIENCIA = 8000;
 export const guionNoche = `(()=>{try{
 const d=document.documentElement;
 if(matchMedia("(prefers-reduced-motion: reduce)").matches||location.hash)return;
+const g=JSON.parse(localStorage.getItem("${CLAVE}")||"{}");
+if(g.entrada===false||g.modo==="lite"||(g.modo!=="maxima"&&localStorage.getItem("${CLAVE_AUTO}")==="lite"))return;
 d.dataset.noche="espera";
 setTimeout(()=>{if(d.dataset.noche==="espera")delete d.dataset.noche},${PACIENCIA});
 }catch{}})()`;

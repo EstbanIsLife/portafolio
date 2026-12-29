@@ -6,10 +6,14 @@ import * as THREE from "three";
  * lee de ella si va pintado de gato o de ninja: es el mismo gato, no hay otro encima.
  */
 export const VELO = {
-  /** 0 = no hay mancha: no se gasta en buscarla. */
+  /** 0 = no hay mancha: no se gasta en buscarla. 2 = todo descubierto. */
   uNinja: { value: 0 },
+  /** Si hay mancha a la vista: si no, no se busca en ella. */
+  uActivo: { value: 0 },
   uVelo: { value: null as THREE.Texture | null },
   uLienzo: { value: new THREE.Vector2(1, 1) },
+  /** Esquina del pedazo de lienzo que se dibuja, si no es entero. */
+  uEsquina: { value: new THREE.Vector2() },
   uGrietas: { value: null as THREE.Data3DTexture | null },
 };
 
@@ -17,10 +21,12 @@ export const glslVelo = /* glsl */ `
   uniform float uNinja;
   uniform sampler2D uVelo;
   uniform vec2 uLienzo;
+  uniform vec2 uEsquina;
   // x: cuánto se descubrió, y: el filo encendido de la mancha
   vec2 descubrir(float azaroso) {
     if (uNinja < 0.5) return vec2(0.0);
-    vec2 d = texture2D(uVelo, gl_FragCoord.xy / uLienzo).rg;
+    if (uNinja > 1.5) return vec2(1.0, 0.0);
+    vec2 d = texture2D(uVelo, (gl_FragCoord.xy + uEsquina) / uLienzo).rg;
     return vec2(smoothstep(0.4, 0.46, d.x + azaroso), d.y);
   }
 `;
@@ -126,7 +132,7 @@ export function crearVelo() {
       textura.unpackAlignment = 1;
       textura.needsUpdate = true;
       VELO.uVelo.value = textura;
-      VELO.uNinja.value = 0;
+      VELO.uNinja.value = VELO.uActivo.value = 0;
       activo = false;
     },
     /** Vierte líquido de (x0, y0) a (x, y). `radio` es una parte del alto del lienzo. */
@@ -204,16 +210,16 @@ export function crearVelo() {
           datos[k * 2 + 1] = Math.exp(-lejos * lejos) * 255;
         }
       [d, d2, u, u2, v, v2] = [d2, d, u2, u, v2, v];
-      textura!.needsUpdate = true;
       activo = queda > 0.02;
       if (!activo) [u, v, d].forEach((c) => c.fill(0));
-      VELO.uNinja.value = activo ? 1 : 0;
+      textura!.needsUpdate = true;
+      VELO.uActivo.value = activo ? 1 : 0;
     },
     soltar() {
       cancelar();
       textura?.dispose();
       VELO.uGrietas.value?.dispose();
-      VELO.uNinja.value = 0;
+      VELO.uNinja.value = VELO.uActivo.value = 0;
       VELO.uVelo.value = VELO.uGrietas.value = null;
     },
   };

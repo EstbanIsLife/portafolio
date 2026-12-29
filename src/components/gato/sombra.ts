@@ -35,14 +35,19 @@ export function crearSombra(
   escena: THREE.Scene,
   alcance: number,
 ) {
-  const destino = new THREE.WebGLRenderTarget(LADO, LADO);
-  destino.depthTexture = new THREE.DepthTexture(LADO, LADO, THREE.UnsignedIntType);
+  const crear = () => {
+    const destino = new THREE.WebGLRenderTarget(LADO, LADO);
+    destino.depthTexture = new THREE.DepthTexture(LADO, LADO, THREE.UnsignedIntType);
+    return { destino, matriz: new THREE.Matrix4() };
+  };
+  // Casi siempre basta uno; dos si el gato se dibuja por partes (ver foto.ts)
+  const mapas = [crear()];
   const luz = new THREE.OrthographicCamera(-alcance, alcance, alcance, -alcance, 0.1, 14);
   luz.layers.set(CAPA);
   const simple = new THREE.MeshBasicMaterial();
   const objetos: { malla: THREE.Mesh; silueta: THREE.Material; forma?: THREE.BufferGeometry }[] = [];
   const uniformes = {
-    uSombra: { value: destino.depthTexture },
+    uSombra: { value: mapas[0].destino.depthTexture },
     uSombraMatriz: { value: new THREE.Matrix4() },
   };
 
@@ -56,15 +61,26 @@ export function crearSombra(
       malla.layers.enable(CAPA);
       objetos.push({ malla, silueta, forma });
     },
-    /** Dibuja la sombra vista desde `direccion`, alrededor de `centro`. */
-    pintar(direccion: THREE.Vector3, centro: THREE.Vector3) {
+    /** Sin sombras: todo punto queda fuera del mapa. */
+    apagar() {
+      uniformes.uSombraMatriz.value.makeTranslation(9, 9, 9);
+    },
+    /** Pone la sombra que se pintó en ese mapa. */
+    usar(cual: number) {
+      uniformes.uSombra.value = mapas[cual].destino.depthTexture;
+      uniformes.uSombraMatriz.value.copy(mapas[cual].matriz);
+    },
+    /** Dibuja la sombra vista desde `direccion`, alrededor de `centro`, en el mapa `cual`.
+     * `solo`: el único objeto que la da, por su orden. */
+    pintar(direccion: THREE.Vector3, centro: THREE.Vector3, cual = 0, solo = -1) {
+      const { destino, matriz } = (mapas[cual] ??= crear());
       luz.position.copy(centro).addScaledVector(direccion, 7);
       luz.lookAt(centro);
       luz.updateMatrixWorld();
-      uniformes.uSombraMatriz.value.multiplyMatrices(
-        luz.projectionMatrix,
-        luz.matrixWorldInverse,
-      );
+      matriz.multiplyMatrices(luz.projectionMatrix, luz.matrixWorldInverse);
+      this.usar(cual);
+      const dan = (n: number) => solo < 0 || n === solo;
+      objetos.forEach(({ malla }, n) => dan(n) || malla.layers.disable(CAPA));
       const propios = objetos.map(({ malla }) => [malla.material, malla.geometry] as const);
       objetos.forEach(({ malla, silueta, forma }) => {
         malla.material = silueta;
@@ -76,17 +92,20 @@ export function crearSombra(
       renderer.setRenderTarget(null);
       objetos.forEach(({ malla }, i) => {
         [malla.material, malla.geometry] = propios[i];
+        malla.layers.enable(CAPA);
       });
     },
     /** Manda a compilar los programas de unas mallas como se usan aquí, sin dibujarlas. */
     preparar(mallas: THREE.Object3D) {
-      renderer.setRenderTarget(destino);
+      renderer.setRenderTarget(mapas[0].destino);
       renderer.compile(mallas, luz);
       renderer.setRenderTarget(null);
     },
     soltar() {
-      destino.depthTexture?.dispose();
-      destino.dispose();
+      mapas.forEach(({ destino }) => {
+        destino.depthTexture?.dispose();
+        destino.dispose();
+      });
       simple.dispose();
       objetos.forEach(({ silueta, forma }) => {
         silueta.dispose();

@@ -1,6 +1,7 @@
 import * as THREE from "three";
+import { GRABANDO } from "./grabado";
 import { glslSombra } from "./sombra";
-import type { Tajada } from "./partes";
+import type { Tajada } from "./foto";
 import { glslVelo, VELO } from "./velo";
 
 /**
@@ -35,7 +36,7 @@ const vertexShader = /* glsl */ `
   attribute vec3 aRejilla;
   attribute vec4 aTrama; // mechón, raya, contorno oscuro, largo del mechón
   uniform float uCapas;
-  uniform float uDesde; // primera capa de esta tajada (ver partes.ts)
+  uniform float uDesde; // primera capa de esta tajada (ver foto.ts)
   uniform float uAcostado; // 0 pelo suelto, 1 pegado a la piel como el de la cara
   uniform float uTiempo;
   #ifdef COLA
@@ -106,7 +107,7 @@ const vertexShader = /* glsl */ `
 
   void main() {
     #ifdef SILUETA
-      float h = 0.45; // para la sombra basta una capa, a medio pelo
+      float h = SILUETA; // para la sombra basta una capa, a medio pelo
     #elif defined(HEBRA)
       float h = aHebra.y;
     #else
@@ -125,7 +126,7 @@ const vertexShader = /* glsl */ `
       // Látigo suave: la base no se mueve y la punta va atrasada.
       float s = smoothstep(0.35, 1.0, _avance);
       base.x += sin(uTiempo * 1.3 - _avance * 3.2) * 0.1 * s;
-      base.z += cos(uTiempo * 0.9 - _avance * 2.6) * 0.06 * s;
+      base.z += cos(uTiempo * ${GRABANDO ? "1.3" : "0.9"} - _avance * 2.6) * 0.06 * s;
     #endif
     #ifdef HUESOS
       mat4 m = uHuesos[int(aHueso.x)] * aPeso.x + uHuesos[int(aHueso.y)] * aPeso.y
@@ -176,7 +177,7 @@ const vertexShader = /* glsl */ `
     // El pelo nace casi recto y se va acostando hacia donde está peinado.
     vec3 p = base + (norma * h * (0.85 - 0.45 * h) * (1.0 - 0.5 * uAcostado) + peine * h * h * (1.05 + 0.75 * uAcostado)) * largo;
     // Una brisa mínima en las puntas
-    p.x += sin(uTiempo * 1.7 + position.y * 5.0 + position.z * 3.0) * 0.006 * h * h * tupido;
+    p.x += sin(uTiempo * ${GRABANDO ? "1.3" : "1.7"} + position.y * 5.0 + position.z * 3.0) * 0.006 * h * h * tupido;
     vec4 mundo = modelMatrix * vec4(p, 1.0);
     mundo.y = max(mundo.y, 0.0); // al cambiar de pose, las patas no atraviesan el piso
     mat3 giro = mat3(modelMatrix);
@@ -613,7 +614,8 @@ function crearHebras(g: THREE.InstancedBufferGeometry, pelo: THREE.ShaderMateria
     const malla = new THREE.Mesh(cinta, material);
     malla.frustumCulled = false;
     malla.onBeforeRender = (renderer) => {
-      uAlto.value = renderer.getDrawingBufferSize(medida).y;
+      const destino = renderer.getRenderTarget();
+      uAlto.value = destino ? destino.height : renderer.getDrawingBufferSize(medida).y;
     };
     return { malla, cinta, total: n, nacen };
   });
@@ -677,7 +679,7 @@ export function ponerPelo(
   const silueta = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader: "void main() { gl_FragColor = vec4(1.0); }",
-    defines: { ...material.defines, SILUETA: "" },
+    defines: { ...material.defines, SILUETA: "0.45" },
     uniforms: material.uniforms,
   });
 
@@ -702,7 +704,7 @@ export function ponerPelo(
           gl_FragColor = vec4(color * mix(0.4, 1.0, vSombra) * uAmbiente, 1.0);
         }
       `,
-      defines: { ...material.defines, SILUETA: "" },
+      defines: { ...material.defines, SILUETA: "0.45" },
       uniforms: material.uniforms,
       blending: THREE.NoBlending,
       depthWrite: false,
@@ -721,9 +723,22 @@ export function ponerPelo(
   for (const [nombre, a] of Object.entries(g.attributes)) forma.setAttribute(nombre, a);
   forma.instanceCount = 1;
 
+  /** Una malla que no se ve pero tapa lo que tenga detrás, como el pelo. */
+  const crearTapa = () => {
+    const tapa = new THREE.Mesh(contorno, silueta.clone());
+    tapa.material.uniforms = material.uniforms;
+    tapa.material.defines.SILUETA = "0.75";
+    tapa.material.colorWrite = false;
+    tapa.frustumCulled = false;
+    tapa.renderOrder = -3;
+    malla.add(tapa);
+    return tapa;
+  };
+
   return {
     malla,
     silueta,
+    crearTapa,
     forma,
     /** Deja solo los triángulos y las hebras que se ven (ver visible.ts). */
     mostrar(visto: Uint8Array, triangulos: Uint16Array, cuantos: number) {

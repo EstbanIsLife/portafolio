@@ -3,6 +3,7 @@ import { crearBigotes, crearOjo } from "./cara";
 import { crearCola, crearEsqueleto, pesar } from "./esqueleto";
 import { crearMechones } from "./mechones";
 import { LUCES, peinar, ponerPelo, type Dibujo, type Peine } from "./pelaje";
+import type { Tajada } from "./foto";
 import type { crearSombra } from "./sombra";
 import { glslVelo, VELO } from "./velo";
 import { crearVisible } from "./visible";
@@ -233,38 +234,63 @@ export function vestirGato(
   ojos.forEach((o) => o.cerrar(0));
   const bigotes = crearBigotes();
   bigotes.children.forEach((b) => (b.renderOrder = 2));
-  cabeza.add(bigotes, crearMechones(cabeza.geometry, uTiempo, luces));
+  const mechones = crearMechones(cabeza.geometry, uTiempo, luces);
+  cabeza.add(bigotes, mechones);
 
   const { clamp, damp } = THREE.MathUtils;
   let parpadeo = performance.now() + 2500;
   let pupila = 0.2;
 
   return {
+    gato,
     cabeza,
     uSentado,
     esqueleto,
     cola,
+    ojos,
+    /** Las tres pieles con su postura, para calcular cuánto se corrió cada punto. */
+    moldes: pelos.map(({ malla, forma }, i) => ({
+      malla,
+      forma,
+      huesos: [esqueleto.matrices, cola.matrices, undefined][i],
+      uSentado: i ? undefined : uSentado,
+      uTiempo,
+      acostado: i === 2 ? 1 : 0,
+    })),
     /** Deja para dibujar solo el pelaje que ve la cámara. Sin llamarla se dibuja entero. */
     visible,
-    /** El pelaje en tajadas para dibujarlo de a poco (ver partes.ts). */
-    tajadas: () => {
+    /** El gato en tajadas para dibujarlo de a poco (ver foto.ts). `sala`: piso y pared. */
+    tajadas(sala: THREE.Object3D) {
       const [torso, rabo, testa] = pelos;
       // Parejas: cada una tarda más o menos lo mismo
       const [capas, hebras] = testa.tajadas(1, 1);
       const cola = rabo.tajadas(1, 1);
-      return [
-        ...torso.tajadas(3, 3),
-        capas,
-        { mallas: [...hebras.mallas, ...cola.flatMap((t) => t.mallas)], preparar: cola[0].preparar },
-      ];
+      const suelto: THREE.Object3D[] = [nariz, mechones, ...bigotes.children];
+      return {
+        cuerpo: [
+          ...torso.tajadas(4, 3),
+          { mallas: cola.flatMap((t) => t.mallas), preparar: cola[0].preparar },
+          { mallas: sala.children },
+        ] as Tajada[],
+        cabeza: [
+          // El pelo del pecho tapa el cuello
+          { ...capas, mallas: [torso.crearTapa(), ...capas.mallas] },
+          {
+            mallas: [...hebras.mallas, ...suelto, ...ojos.flatMap((o) => o.piezas)],
+            remate: (antes) => ojos.forEach((o) => o.ahuecar(antes)),
+          },
+        ] as Tajada[],
+      };
     },
-    /** Pelos sueltos, uno por uno, y capas de abajo: 1 = todos. */
-    poblar: (fraccion: number, capas = 1) => pelos.forEach((p) => p.poblar(fraccion, capas)),
+    /** Pelos sueltos, uno por uno, y capas de abajo: 1 = todos. `cuales`: qué pieles. */
+    poblar: (fraccion: number, capas = 1, cuales = [0, 1, 2]) =>
+      cuales.forEach((i) => pelos[i].poblar(fraccion, capas)),
     parpadear() {
       parpadeo = performance.now();
     },
-    /** Mirada (-1..1 desde la cabeza), respiración y parpadeo. `parpados`: cierre mínimo. */
-    animar(ahora: number, dt: number, mira: { x: number; y: number }, rumbo = 0, correr = 0, parpados = 0) {
+    /** Mirada (-1..1 desde la cabeza), respiración y parpadeo. `parpados`: cierre mínimo.
+     * `tope`: lo más rápido que gira la cabeza, en radianes por segundo. */
+    animar(ahora: number, dt: number, mira: { x: number; y: number }, rumbo = 0, correr = 0, parpados = 0, tope = 1e3) {
       const t = ahora / 1000;
       // Los ojos llegan primero y la cabeza los sigue.
       uTiempo.value = t % 1000;
@@ -279,7 +305,9 @@ export function vestirGato(
         -GIRO_MAX - 0.15,
         GIRO_MAX + 0.15,
       );
-      giro.y = damp(giro.y, cuello, 4.5 + correr * 6, dt);
+      const vuelta = damp(giro.y, cuello, (tope < 9 ? 6 : 4.5) + correr * 6, dt) - giro.y;
+      const maximo = (tope + correr * 6) * dt;
+      giro.y += clamp(vuelta, -maximo, maximo);
       giro.x = damp(giro.x, mira.y * INCLINACION_MAX, 4.5, dt);
       giro.z = damp(giro.z, -mira.x * 0.09, 3.5, dt);
       cuerpo.rotation.y = damp(cuerpo.rotation.y, mira.x * 0.06, 3, dt);

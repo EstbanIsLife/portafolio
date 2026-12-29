@@ -178,7 +178,7 @@ export function crearEscena({ caja, quieto, alGolpear, alCargar, alFallar }: Opc
       sombra.proyecta(velas);
 
       const cuerpo = vestirGato(gato, sombra, puntos, zarpazo.uniformes);
-      crearPaseo({ gato, ...cuerpo }).sentar();
+      crearPaseo(cuerpo).sentar();
       const cuello = cuerpo.cabeza.position.clone();
       escena.add(gato, altar, llamas.malla, crearHumo(puntas, fuegos.estado));
 

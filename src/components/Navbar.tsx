@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { motion, useScroll, useMotionValueEvent } from "motion/react";
+import Graficos, { Contador } from "./Graficos";
 import { EnlaceTransicion } from "./Transicion";
 
 const links = [
@@ -31,6 +32,7 @@ export default function Navbar() {
   const enPerfil = pathname === "/perfil";
   const enFicha = pathname.startsWith("/proyectos/");
   const [hidden, setHidden] = useState(false);
+  const [graficos, setGraficos] = useState(false);
   const { scrollY } = useScroll();
 
   // Oculta la barra al bajar y la muestra al subir.
@@ -46,51 +48,62 @@ export default function Navbar() {
     setActive(visible?.id ?? "");
   });
 
-
   return (
-    <motion.nav
-      variants={{ visible: { y: 0 }, hidden: { y: "-100%" } }}
-      animate={hidden ? "hidden" : "visible"}
-      transition={{ duration: 0.35, ease: "easeInOut" }}
-      className="fixed top-0 z-50 w-full border-b border-accent-dim bg-black/90 backdrop-blur"
-      aria-label="Navegación principal"
-    >
-      <div className="dato flex items-center justify-between gap-4 px-5 py-4 sm:px-8">
-        <EnlaceTransicion
-          href="/"
-          rotulo="Inicio"
-          className="whitespace-nowrap transition-colors hover:text-accent-text"
-        >
-          <span className="sm:hidden">E. Huertas</span>
-          <span className="hidden sm:inline">Esteban Huertas</span>
-        </EnlaceTransicion>
-        <ul className="flex items-center gap-4 sm:gap-7">
-          <li className="relative">
-            <EnlaceTransicion href="/perfil" rotulo="Perfil" className={claseEnlace(enPerfil)}>
-              Perfil
-            </EnlaceTransicion>
-            {enPerfil && <Subrayado />}
-          </li>
-          {links.map(({ id, label }) => {
-            const activo = (enInicio && active === id) || (enFicha && id === "proyectos");
-            return (
-              // En celular quedan solo los enlaces principales.
-              <li key={id} className={`relative ${id === "habilidades" ? "hidden md:block" : ""}`}>
-                <EnlaceTransicion href={`/#${id}`} rotulo={label} className={claseEnlace(activo)}>
-                  {label}
-                </EnlaceTransicion>
-                {activo && <Subrayado />}
+    <>
+      <motion.nav
+        variants={{ visible: { y: 0 }, hidden: { y: "-100%" } }}
+        animate={hidden && !graficos ? "hidden" : "visible"}
+        transition={{ duration: 0.35, ease: "easeInOut" }}
+        className="fixed top-0 z-50 w-full border-b border-accent-dim bg-black/90 backdrop-blur"
+        aria-label="Navegación principal"
+      >
+        <div className="dato flex items-center justify-between gap-4 px-5 max-[23.5rem]:gap-2 py-4 sm:px-8">
+          <EnlaceTransicion
+            href="/"
+            rotulo="Inicio"
+            className="whitespace-nowrap transition-colors hover:text-accent-text"
+          >
+            <span className="sm:hidden">E. Huertas</span>
+            <span className="hidden sm:inline">Esteban Huertas</span>
+          </EnlaceTransicion>
+          <ul className="flex items-center gap-4 max-[23.5rem]:gap-2.5 sm:gap-7">
+            <li className="relative">
+              <EnlaceTransicion href="/perfil" rotulo="Perfil" className={claseEnlace(enPerfil)}>
+                Perfil
+              </EnlaceTransicion>
+              {enPerfil && <Subrayado />}
+            </li>
+            {links.map(({ id, label }) => {
+              const activo = (enInicio && active === id) || (enFicha && id === "proyectos");
+              return (
+                // En celular quedan solo los enlaces principales.
+                <li
+                  key={id}
+                  className={`relative ${id === "habilidades" ? "hidden md:block" : ""}`}
+                >
+                  <EnlaceTransicion href={`/#${id}`} rotulo={label} className={claseEnlace(activo)}>
+                    {label}
+                  </EnlaceTransicion>
+                  {activo && <Subrayado />}
+                </li>
+              );
+            })}
+            <li className="hidden md:block">
+              {/* Salta a la versión vanilla original alojada como estático. */}
+              <a href="/classic" className={claseEnlace(false)}>
+                <span aria-hidden="true">🕹️</span> Clásica
+              </a>
+            </li>
+            {/* El gato solo acompaña en el inicio */}
+            {enInicio && (
+              <li>
+                <Graficos abierto={graficos} abrir={setGraficos} />
               </li>
-            );
-          })}
-          <li className="hidden md:block">
-            {/* Salta a la versión vanilla original alojada como estático. */}
-            <a href="/classic" className={claseEnlace(false)}>
-              <span aria-hidden="true">🕹️</span> Clásica
-            </a>
-          </li>
-        </ul>
-      </div>
-    </motion.nav>
+            )}
+          </ul>
+        </div>
+      </motion.nav>
+      {enInicio && <Contador />}
+    </>
   );
 }

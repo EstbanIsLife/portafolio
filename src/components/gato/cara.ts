@@ -145,6 +145,8 @@ const fragmentoParpado = /* glsl */ `
 `;
 
 const rad = THREE.MathUtils.degToRad;
+/** Giro del párpado con el ojo abierto. */
+const ABIERTO = -42;
 
 /** Globo ocular que gira y párpado que lo cubre, dentro del nodo del modelo. */
 export function crearOjo(nodo: THREE.Object3D) {
@@ -171,11 +173,29 @@ export function crearOjo(nodo: THREE.Object3D) {
   soporte.rotation.z = lado * 0.15;
   soporte.add(parpado);
   nodo.add(globo, soporte);
+  // En la foto del gato, donde van los ojos queda un hueco (ver grabado.ts)
+  const hueco = new THREE.ShaderMaterial({
+    vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "void main() { gl_FragColor = vec4(0.0); }",
+    blending: THREE.NoBlending,
+    side: THREE.DoubleSide,
+  });
+  const propios = [material, parpado.material];
+  let giroPropio = 0;
   return {
     globo,
+    piezas: [globo, parpado],
+    /** Cambia el ojo por un hueco, siempre abierto, o lo devuelve. */
+    ahuecar(si: boolean) {
+      if (si) giroPropio = parpado.rotation.x;
+      parpado.rotation.x = si ? rad(ABIERTO) : giroPropio;
+      globo.material = si ? hueco : propios[0];
+      parpado.material = si ? hueco : propios[1];
+    },
+    soltar: () => hueco.dispose(),
     /** 0 = abierto, 1 = cerrado */
     cerrar(c: number) {
-      parpado.rotation.x = uGiro.value = rad(-42 + 122 * c);
+      parpado.rotation.x = uGiro.value = rad(ABIERTO + 122 * c);
     },
     dilatar(p: number) {
       material.uniforms.uPupila.value = p;

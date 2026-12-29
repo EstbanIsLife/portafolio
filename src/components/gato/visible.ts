@@ -68,13 +68,14 @@ export function crearVisible(pieles: Piel[]) {
   const encuadre = new THREE.Matrix4();
   const ojo = new THREE.Vector3();
 
-  return (camara: THREE.PerspectiveCamera, quieto: boolean) => {
+  /** `cuales`: los números de las pieles que se revisan. */
+  return (camara: THREE.PerspectiveCamera, quieto: boolean, cuales = pieles.map((_, i) => i)) => {
     camara.updateMatrixWorld();
     encuadre.multiplyMatrices(camara.projectionMatrix, camara.matrixWorldInverse);
     ojo.setFromMatrixPosition(camara.matrixWorld);
     const e = encuadre.elements;
 
-    for (const p of partes) {
+    for (const p of cuales.map((i) => partes[i])) {
       p.malla.updateWorldMatrix(true, false);
       const m = p.malla.matrixWorld.elements;
       const s = p.uSentado?.value ?? 0;
